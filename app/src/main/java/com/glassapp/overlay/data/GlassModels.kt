@@ -26,6 +26,11 @@ sealed interface WindowContentKind {
         val packageName: String,
         val initialUrl: String
     ) : WindowContentKind
+    data class AppPortal(
+        val appLabel: String,
+        val packageName: String,
+        val suggestedWebUrl: String?
+    ) : WindowContentKind
     data class QuickReply(val bubbleKey: String) : WindowContentKind
 }
 

@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +51,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,7 +69,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -116,11 +115,13 @@ import com.glassapp.overlay.ui.theme.GlacierCyan
 import com.glassapp.overlay.ui.theme.InkMuted
 import com.glassapp.overlay.ui.theme.InkSlate
 import com.glassapp.overlay.ui.theme.LiquidGlassCapsule
+import com.glassapp.overlay.ui.theme.LiquidGlassIconButton
 import com.glassapp.overlay.ui.theme.LiquidGlassSurface
 import com.glassapp.overlay.ui.theme.PlusJakartaSansFontFamily
 import com.glassapp.overlay.ui.theme.SkyMistBottom
 import com.glassapp.overlay.ui.theme.SkyMistMid
 import com.glassapp.overlay.ui.theme.SkyMistTop
+import com.glassapp.overlay.ui.theme.liquidGlassPressClickable
 import com.glassapp.overlay.ui.theme.liquidGlassTouchParticles
 import com.glassapp.overlay.ui.theme.supportsHardwareWindowBlur
 
@@ -174,6 +175,11 @@ fun GlassCompanionScreen(
                 Brush.verticalGradient(
                     colors = listOf(SkyMistTop, SkyMistMid, SkyMistBottom)
                 )
+            )
+            .liquidGlassTouchParticles(
+                reduceAnimations = state.preferences.reduceAnimations,
+                burstCount = 10,
+                ringRadius = 90f
             )
     ) {
         Scaffold(
@@ -301,14 +307,18 @@ fun GlassCompanionScreen(
                                     }
                                 )
                                 if (state.searchQuery.isNotEmpty()) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Hapus pencarian",
-                                        tint = InkMuted,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clickable { viewModel.updateSearchQuery("") }
-                                    )
+                                    LiquidGlassIconButton(
+                                        onClick = { viewModel.updateSearchQuery("") },
+                                        sizeDp = 28.dp,
+                                        reduceAnimations = state.preferences.reduceAnimations
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Hapus pencarian",
+                                            tint = InkMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -412,6 +422,10 @@ fun GlassCompanionScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .liquidGlassTouchParticles(
+                            reduceAnimations = state.preferences.reduceAnimations,
+                            burstCount = 9
+                        )
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -474,9 +488,13 @@ fun GlassCompanionScreen(
                     app = app,
                     supportsFreeform = state.supportsFreeform,
                     reduceAnimations = state.preferences.reduceAnimations,
-                    onOpenFloating = { preferWeb ->
+                    onOpenFloating = { preferWeb, splitAdjacent ->
                         selectedAppForSheet = null
-                        viewModel.launchAppInFloatingOrFreeform(app, preferWebCompanion = preferWeb)
+                        viewModel.launchAppInFloatingOrFreeform(
+                            appInfo = app,
+                            preferWebCompanion = preferWeb,
+                            forceSplitAdjacent = splitAdjacent
+                        )
                     },
                     onCreateShortcut = {
                         selectedAppForSheet = null
@@ -607,7 +625,7 @@ private fun StatusIndicatorBanner(
                     text = if (permissions.coreReady) {
                         stringResource(R.string.status_ready)
                     } else {
-                        "Perlu izin overlay — ketuk di sini untuk aktifkan"
+                        stringResource(R.string.status_needs_permission)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
@@ -697,7 +715,12 @@ private fun PengaturanGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggleExpanded)
+                    .liquidGlassPressClickable(
+                        reduceAnimations = state.preferences.reduceAnimations,
+                        pressedScale = 0.97f,
+                        burstCount = 8,
+                        onClick = onToggleExpanded
+                    )
                     .testTag("toggle_settings_card")
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -873,16 +896,15 @@ private fun InstalledAppGridTile(
     onClick: () -> Unit
 ) {
     val bitmap = app.iconBitmap ?: remember(app.packageName) { app.icon?.toImageBitmapOrNull() }
-    val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
             .widthIn(min = 72.dp, max = 96.dp)
             .clip(RoundedCornerShape(16.dp))
-            .liquidGlassTouchParticles(reduceAnimations = reduceAnimations, burstCount = 6)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = GlacierCyan),
+            .liquidGlassPressClickable(
+                reduceAnimations = reduceAnimations,
+                pressedScale = 0.89f,
+                burstCount = 10,
                 onClick = onClick
             )
             .testTag("app_grid_item_${app.packageName}")
@@ -936,7 +958,7 @@ private fun AppQuickActionSheetContent(
     app: InstalledAppInfo,
     supportsFreeform: Boolean,
     reduceAnimations: Boolean,
-    onOpenFloating: (preferWebCompanion: Boolean) -> Unit,
+    onOpenFloating: (preferWebCompanion: Boolean, splitAdjacent: Boolean) -> Unit,
     onCreateShortcut: () -> Unit,
     onOpenAppInfo: () -> Unit
 ) {
@@ -944,6 +966,7 @@ private fun AppQuickActionSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .liquidGlassTouchParticles(reduceAnimations = reduceAnimations, burstCount = 9)
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -972,18 +995,24 @@ private fun AppQuickActionSheetContent(
             label = stringResource(R.string.action_open_floating),
             reduceAnimations = reduceAnimations,
             testTag = "action_open_floating",
-            onClick = { onOpenFloating(false) }
+            onClick = { onOpenFloating(false, false) }
         )
 
-        if (app.suggestedWebUrl != null) {
-            SheetActionRow(
-                icon = Icons.Default.Language,
-                label = "Buka Mode Web Mengambang (${app.label})",
-                reduceAnimations = reduceAnimations,
-                testTag = "action_open_web_companion",
-                onClick = { onOpenFloating(true) }
-            )
-        }
+        SheetActionRow(
+            icon = Icons.Default.Language,
+            label = "Buka Mode Web Mengambang (${app.label})",
+            reduceAnimations = reduceAnimations,
+            testTag = "action_open_web_companion",
+            onClick = { onOpenFloating(true, false) }
+        )
+
+        SheetActionRow(
+            icon = Icons.Default.Splitscreen,
+            label = "Buka Berdampingan (Split)",
+            reduceAnimations = reduceAnimations,
+            testTag = "action_open_split",
+            onClick = { onOpenFloating(false, true) }
+        )
 
         SheetActionRow(
             icon = Icons.Default.AddHome,

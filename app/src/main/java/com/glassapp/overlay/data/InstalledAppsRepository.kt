@@ -34,13 +34,39 @@ class InstalledAppsRepository(private val context: Context) {
         "com.android.chrome" to "https://www.google.com",
         "com.spotify.music" to "https://open.spotify.com",
         "com.facebook.katana" to "https://m.facebook.com",
+        "com.facebook.lite" to "https://m.facebook.com",
         "org.telegram.messenger" to "https://web.telegram.org",
         "com.whatsapp" to "https://web.whatsapp.com",
         "com.google.android.apps.maps" to "https://maps.google.com",
         "com.google.android.apps.translate" to "https://translate.google.com",
+        "com.google.android.gm" to "https://mail.google.com",
+        "com.google.android.apps.docs" to "https://docs.google.com",
+        "com.google.android.apps.docs.editors.docs" to "https://docs.google.com",
+        "com.google.android.calendar" to "https://calendar.google.com",
+        "com.google.android.apps.meetings" to "https://meet.google.com",
+        "com.discord" to "https://discord.com/app",
+        "jp.naver.line.android" to "https://line.me",
+        "com.instagram.barcelona" to "https://www.threads.net",
+        "com.pinterest" to "https://www.pinterest.com",
+        "tv.twitch.android.app" to "https://m.twitch.tv",
+        "com.netflix.mediaclient" to "https://www.netflix.com",
+        "com.canva.editor" to "https://www.canva.com",
+        "com.github.android" to "https://github.com",
+        "com.linkedin.android" to "https://www.linkedin.com",
+        "notion.id" to "https://www.notion.so",
+        "org.wikipedia" to "https://id.m.wikipedia.org",
         "com.shopee.id" to "https://shopee.co.id",
-        "com.tokopedia.tkpd" to "https://www.tokopedia.com"
+        "com.tokopedia.tkpd" to "https://www.tokopedia.com",
+        "com.lazada.android" to "https://www.lazada.co.id",
+        "blibli.mobile.commerce" to "https://www.blibli.com",
+        "com.gojek.app" to "https://www.gojek.com",
+        "com.grabtaxi.passenger" to "https://www.grab.com"
     )
+
+    fun resolveUniversalWebUrl(appLabel: String, packageName: String): String {
+        return webCompanionMap[packageName]
+            ?: "https://www.google.com/search?q=${Uri.encode("$appLabel web app")}"
+    }
 
     suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -101,27 +127,38 @@ class InstalledAppsRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun launchAppInFreeformOrAdjacent(packageName: String): AppLaunchOutcome {
+    fun launchAppInFreeformOrAdjacent(packageName: String, forceSplitAdjacent: Boolean = false): AppLaunchOutcome {
         val pm = context.packageManager
         val launchIntent = pm.getLaunchIntentForPackage(packageName)
             ?: return AppLaunchOutcome.Failed("Aplikasi tidak memiliki launcher activity.")
 
         launchIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
         )
+        if (forceSplitAdjacent) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        }
 
         val metrics = context.resources.displayMetrics
-        val left = (metrics.widthPixels * 0.12f).toInt()
-        val top = (metrics.heightPixels * 0.16f).toInt()
-        val right = (metrics.widthPixels * 0.88f).toInt()
-        val bottom = (metrics.heightPixels * 0.72f).toInt()
+        val left = (metrics.widthPixels * 0.10f).toInt()
+        val top = (metrics.heightPixels * 0.14f).toInt()
+        val right = (metrics.widthPixels * 0.90f).toInt()
+        val bottom = (metrics.heightPixels * 0.74f).toInt()
         val freeformBounds = Rect(left, top, right, bottom)
 
         return try {
             val options = ActivityOptions.makeBasic()
             options.setLaunchBounds(freeformBounds)
+            if (!forceSplitAdjacent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                // WindowConfiguration.WINDOWING_MODE_FREEFORM == 5
+                runCatching {
+                    val method = ActivityOptions::class.java.getMethod(
+                        "setLaunchWindowingMode",
+                        Int::class.javaPrimitiveType
+                    )
+                    method.invoke(options, 5)
+                }
+            }
             context.startActivity(launchIntent, options.toBundle())
             if (supportsFreeformWindows()) {
                 AppLaunchOutcome.LaunchedFreeform
@@ -132,6 +169,9 @@ class InstalledAppsRepository(private val context: Context) {
             try {
                 val fallbackIntent = pm.getLaunchIntentForPackage(packageName)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (forceSplitAdjacent) {
+                        addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                    }
                 }
                 if (fallbackIntent != null) {
                     context.startActivity(fallbackIntent)

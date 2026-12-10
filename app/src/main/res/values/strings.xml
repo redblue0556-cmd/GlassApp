@@ -6,7 +6,6 @@
     <string name="settings_title">Pengaturan</string>
     <string name="settings_subtitle">Gelembung peluncur • Kartu pesan</string>
     <string name="search_apps_hint">Cari aplikasi…</string>
-    <string name="open_in_floating_title">Buka di jendela mengambang</string>
     <string name="recently_used_label">Terakhir dipakai</string>
     <string name="action_open_floating">Buka di jendela mengambang</string>
     <string name="action_create_shortcut">Buat pintasan di layar utama</string>

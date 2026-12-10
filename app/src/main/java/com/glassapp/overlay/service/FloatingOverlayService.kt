@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+import java.lang.ref.WeakReference
+
 class FloatingOverlayService : Service() {
 
     private var windowManagerController: FloatingWindowManager? = null
@@ -58,7 +60,7 @@ class FloatingOverlayService : Service() {
             appsRepo = InstalledAppsRepository(appContext)
         )
         windowManagerController = controller
-        activeController = controller
+        activeControllerRef = WeakReference(controller)
         _isRunning.value = true
     }
 
@@ -101,6 +103,15 @@ class FloatingOverlayService : Service() {
                         controller.openWebCompanion(label, pkg, url)
                     }
                 }
+                ACTION_OPEN_APP_PORTAL -> {
+                    val label = intent.getStringExtra(EXTRA_WEB_LABEL).orEmpty()
+                    val pkg = intent.getStringExtra(EXTRA_WEB_PKG).orEmpty()
+                    val url = intent.getStringExtra(EXTRA_WEB_URL)
+                    controller.showOrb()
+                    if (pkg.isNotBlank()) {
+                        controller.openAppPortal(label.ifBlank { pkg }, pkg, url)
+                    }
+                }
                 else -> {
                     controller.showOrb()
                 }
@@ -119,7 +130,7 @@ class FloatingOverlayService : Service() {
     override fun onDestroy() {
         runCatching { windowManagerController?.destroy() }
         windowManagerController = null
-        activeController = null
+        activeControllerRef = null
         _isRunning.value = false
         super.onDestroy()
     }
@@ -186,6 +197,7 @@ class FloatingOverlayService : Service() {
         const val ACTION_CLOSE_ALL_WINDOWS = "com.glassapp.overlay.ACTION_CLOSE_ALL_WINDOWS"
         const val ACTION_OPEN_MINI_APP = "com.glassapp.overlay.ACTION_OPEN_MINI_APP"
         const val ACTION_OPEN_WEB_COMPANION = "com.glassapp.overlay.ACTION_OPEN_WEB_COMPANION"
+        const val ACTION_OPEN_APP_PORTAL = "com.glassapp.overlay.ACTION_OPEN_APP_PORTAL"
 
         const val EXTRA_MINI_APP_TYPE = "extra_mini_app_type"
         const val EXTRA_WEB_LABEL = "extra_web_label"
@@ -196,8 +208,10 @@ class FloatingOverlayService : Service() {
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         @Volatile
-        var activeController: FloatingWindowManager? = null
-            private set
+        private var activeControllerRef: WeakReference<FloatingWindowManager>? = null
+
+        val activeController: FloatingWindowManager?
+            get() = activeControllerRef?.get()
 
         fun startOrb(context: Context) {
             val intent = Intent(context, FloatingOverlayService::class.java).apply {
@@ -220,6 +234,16 @@ class FloatingOverlayService : Service() {
                 putExtra(EXTRA_WEB_LABEL, label)
                 putExtra(EXTRA_WEB_PKG, packageName)
                 putExtra(EXTRA_WEB_URL, url)
+            }
+            startServiceCompat(context, intent)
+        }
+
+        fun openAppPortal(context: Context, label: String, packageName: String, suggestedWebUrl: String?) {
+            val intent = Intent(context, FloatingOverlayService::class.java).apply {
+                action = ACTION_OPEN_APP_PORTAL
+                putExtra(EXTRA_WEB_LABEL, label)
+                putExtra(EXTRA_WEB_PKG, packageName)
+                putExtra(EXTRA_WEB_URL, suggestedWebUrl.orEmpty())
             }
             startServiceCompat(context, intent)
         }

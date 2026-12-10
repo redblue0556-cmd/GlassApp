@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,30 +68,55 @@ internal data class SparkleParticle(
     val color: Color
 )
 
+internal data class LiquidRippleRing(
+    val centerX: Float,
+    val centerY: Float,
+    val maxRadius: Float,
+    val createdMs: Long,
+    val durationMs: Long,
+    val color: Color
+)
+
 @Stable
 class LiquidParticleState {
     internal val particles = mutableStateListOf<SparkleParticle>()
+    internal val ripples = mutableStateListOf<LiquidRippleRing>()
     internal var frameTimeMs by mutableLongStateOf(0L)
     private var lastTrailEmitMs = 0L
 
-    fun emitBurst(origin: Offset, count: Int = 7) {
+    val hasActiveEffects: Boolean
+        get() = particles.isNotEmpty() || ripples.isNotEmpty()
+
+    fun emitBurst(origin: Offset, count: Int = 9, ringRadius: Float = 72f) {
         val now = System.currentTimeMillis()
-        if (particles.size > 42) {
-            particles.removeRange(0, particles.size - 32)
+        if (particles.size > 56) {
+            particles.removeRange(0, particles.size - 40)
         }
+        if (ripples.size > 10) {
+            ripples.removeRange(0, ripples.size - 6)
+        }
+        ripples += LiquidRippleRing(
+            centerX = origin.x,
+            centerY = origin.y,
+            maxRadius = ringRadius,
+            createdMs = now,
+            durationMs = 440L,
+            color = CrystalAquaGlow
+        )
         val palette = listOf(CrystalWhite, CrystalAquaGlow, GlacierCyan)
         repeat(count) { idx ->
-            val angle = (idx * (360f / count) + Random.nextFloat() * 32f) * (Math.PI / 180.0)
-            val speed = 0.06f + Random.nextFloat() * 0.14f
+            val angle = (idx * (360f / count) + Random.nextFloat() * 34f) * (Math.PI / 180.0)
+            val speed = 0.055f + Random.nextFloat() * 0.145f
+            val isStar = idx % 2 == 0
             particles += SparkleParticle(
-                startX = origin.x + (Random.nextFloat() - 0.5f) * 10f,
-                startY = origin.y + (Random.nextFloat() - 0.5f) * 10f,
+                startX = origin.x + (Random.nextFloat() - 0.5f) * 12f,
+                startY = origin.y + (Random.nextFloat() - 0.5f) * 12f,
                 vx = (cos(angle) * speed).toFloat(),
-                vy = (sin(angle) * speed).toFloat() - 0.03f,
-                maxRadius = if (idx % 2 == 0) 6.5f + Random.nextFloat() * 4.5f else 3.5f + Random.nextFloat() * 3.5f,
-                isStar = idx % 2 == 0,
+                vy = (sin(angle) * speed).toFloat() - 0.045f,
+                maxRadius = if (isStar) 6.5f + Random.nextFloat() * 5.5f else 5.0f + Random.nextFloat() * 6.0f,
+                isStar = isStar,
                 createdMs = now,
-                durationMs = 420L + Random.nextLong(220L),
+                durationMs = 460L + Random.nextLong(260L),
                 color = palette[idx % palette.size]
             )
         }
@@ -98,22 +125,23 @@ class LiquidParticleState {
 
     fun emitTrail(origin: Offset) {
         val now = System.currentTimeMillis()
-        if (now - lastTrailEmitMs < 48L) return
+        if (now - lastTrailEmitMs < 42L) return
         lastTrailEmitMs = now
-        if (particles.size > 42) {
-            particles.removeRange(0, particles.size - 32)
+        if (particles.size > 56) {
+            particles.removeRange(0, particles.size - 40)
         }
         val angle = Random.nextFloat() * (Math.PI * 2.0)
-        val speed = 0.035f + Random.nextFloat() * 0.065f
+        val speed = 0.03f + Random.nextFloat() * 0.07f
+        val isStar = Random.nextInt(3) == 0
         particles += SparkleParticle(
-            startX = origin.x + (Random.nextFloat() - 0.5f) * 8f,
-            startY = origin.y + (Random.nextFloat() - 0.5f) * 8f,
+            startX = origin.x + (Random.nextFloat() - 0.5f) * 10f,
+            startY = origin.y + (Random.nextFloat() - 0.5f) * 10f,
             vx = (cos(angle) * speed).toFloat(),
-            vy = (sin(angle) * speed).toFloat() - 0.025f,
-            maxRadius = 4.5f + Random.nextFloat() * 4.5f,
-            isStar = Random.nextBoolean(),
+            vy = (sin(angle) * speed).toFloat() - 0.04f,
+            maxRadius = if (isStar) 5.5f + Random.nextFloat() * 4.5f else 4.5f + Random.nextFloat() * 5.0f,
+            isStar = isStar,
             createdMs = now,
-            durationMs = 380L + Random.nextLong(160L),
+            durationMs = 420L + Random.nextLong(200L),
             color = if (Random.nextBoolean()) CrystalWhite else CrystalAquaGlow
         )
         frameTimeMs = now
@@ -123,16 +151,18 @@ class LiquidParticleState {
 @Composable
 fun rememberLiquidParticleState(reduceAnimations: Boolean): LiquidParticleState {
     val state = remember { LiquidParticleState() }
-    LaunchedEffect(state.particles.size, reduceAnimations) {
+    LaunchedEffect(state.particles.size, state.ripples.size, reduceAnimations) {
         if (reduceAnimations) {
             state.particles.clear()
+            state.ripples.clear()
             return@LaunchedEffect
         }
-        while (state.particles.isNotEmpty()) {
+        while (state.hasActiveEffects) {
             withFrameMillis {
                 val now = System.currentTimeMillis()
                 state.frameTimeMs = now
                 state.particles.removeAll { now - it.createdMs >= it.durationMs }
+                state.ripples.removeAll { now - it.createdMs >= it.durationMs }
             }
         }
     }
@@ -140,7 +170,13 @@ fun rememberLiquidParticleState(reduceAnimations: Boolean): LiquidParticleState 
 }
 
 private fun DrawScope.drawStarSparkle(center: Offset, radius: Float, color: Color, alpha: Float) {
-    val inner = radius * 0.34f
+    // Soft luminous halo behind star
+    drawCircle(
+        color = CrystalAquaGlow.copy(alpha = alpha * 0.28f),
+        radius = radius * 1.15f,
+        center = center
+    )
+    val inner = radius * 0.30f
     val path = Path().apply {
         moveTo(center.x, center.y - radius)
         lineTo(center.x + inner, center.y - inner)
@@ -153,50 +189,85 @@ private fun DrawScope.drawStarSparkle(center: Offset, radius: Float, color: Colo
         close()
     }
     drawPath(path = path, color = color.copy(alpha = alpha))
-    drawCircle(color = CrystalWhite.copy(alpha = alpha * 0.85f), radius = radius * 0.24f, center = center)
+    drawCircle(color = CrystalWhite.copy(alpha = alpha * 0.95f), radius = radius * 0.24f, center = center)
+}
+
+private fun DrawScope.drawLiquidBubble(center: Offset, radius: Float, color: Color, alpha: Float) {
+    // Translucent liquid bubble fill
+    drawCircle(
+        color = color.copy(alpha = alpha * 0.28f),
+        radius = radius,
+        center = center
+    )
+    // Crisp iridescent bubble rim
+    drawCircle(
+        color = CrystalWhite.copy(alpha = alpha * 0.88f),
+        radius = radius,
+        center = center,
+        style = Stroke(width = (radius * 0.22f).coerceIn(1.0f, 2.2f))
+    )
+    // Specular glossy highlight dot inside top-left of bubble
+    drawCircle(
+        color = CrystalWhite.copy(alpha = alpha * 0.95f),
+        radius = (radius * 0.30f).coerceAtLeast(0.8f),
+        center = Offset(center.x - radius * 0.32f, center.y - radius * 0.32f)
+    )
 }
 
 fun DrawScope.drawLiquidParticles(state: LiquidParticleState) {
     val now = state.frameTimeMs
+    state.ripples.forEach { ring ->
+        val elapsed = (now - ring.createdMs).coerceAtLeast(0L).toFloat()
+        val progress = (elapsed / ring.durationMs.toFloat()).coerceIn(0f, 1f)
+        if (progress < 1f) {
+            val easeOut = 1f - (1f - progress) * (1f - progress)
+            val radius = (ring.maxRadius * easeOut).coerceAtLeast(2f)
+            val alpha = ((1f - easeOut) * 0.65f).coerceIn(0f, 1f)
+            drawCircle(
+                color = ring.color.copy(alpha = alpha * 0.22f),
+                radius = radius,
+                center = Offset(ring.centerX, ring.centerY)
+            )
+            drawCircle(
+                color = CrystalWhite.copy(alpha = alpha),
+                radius = radius,
+                center = Offset(ring.centerX, ring.centerY),
+                style = Stroke(width = (3.5f * (1f - progress)).coerceAtLeast(1.0f))
+            )
+        }
+    }
+
     state.particles.forEach { p ->
         val elapsed = (now - p.createdMs).coerceAtLeast(0L).toFloat()
         val progress = (elapsed / p.durationMs.toFloat()).coerceIn(0f, 1f)
         if (progress < 1f) {
             val ease = 1f - (1f - progress) * (1f - progress)
             val cx = p.startX + p.vx * elapsed
-            val cy = p.startY + p.vy * elapsed
-            val scale = if (progress < 0.28f) progress / 0.28f else 1f - ((progress - 0.28f) / 0.72f) * 0.45f
-            val alpha = ((1f - ease) * 0.92f).coerceIn(0f, 1f)
-            val radius = (p.maxRadius * scale).coerceAtLeast(0.8f)
+            val cy = p.startY + p.vy * elapsed - (0.018f * elapsed * progress)
+            val scale = if (progress < 0.24f) progress / 0.24f else 1f - ((progress - 0.24f) / 0.76f) * 0.38f
+            val alpha = ((1f - ease) * 0.95f).coerceIn(0f, 1f)
+            val radius = (p.maxRadius * scale).coerceAtLeast(1.0f)
             if (p.isStar) {
                 drawStarSparkle(Offset(cx, cy), radius, p.color, alpha)
             } else {
-                drawCircle(
-                    color = p.color.copy(alpha = alpha * 0.55f),
-                    radius = radius,
-                    center = Offset(cx, cy)
-                )
-                drawCircle(
-                    color = CrystalWhite.copy(alpha = alpha * 0.9f),
-                    radius = radius * 0.42f,
-                    center = Offset(cx - radius * 0.25f, cy - radius * 0.25f)
-                )
+                drawLiquidBubble(Offset(cx, cy), radius, p.color, alpha)
             }
         }
     }
 }
 
 /**
- * Adds water-droplet & star sparkle particles on tap and drag/swipe over any surface.
+ * Adds Liquid Plus water-bubble, star sparkle, and ripple ring particles on tap and drag/swipe over any surface.
  */
 @Composable
 fun Modifier.liquidGlassTouchParticles(
     reduceAnimations: Boolean = false,
-    burstCount: Int = 7
+    burstCount: Int = 9,
+    ringRadius: Float = 76f
 ): Modifier {
     val particleState = rememberLiquidParticleState(reduceAnimations)
     return this
-        .pointerInput(reduceAnimations) {
+        .pointerInput(reduceAnimations, burstCount, ringRadius) {
             if (reduceAnimations) return@pointerInput
             awaitPointerEventScope {
                 var wasPressed = false
@@ -206,7 +277,11 @@ fun Modifier.liquidGlassTouchParticles(
                     if (change != null) {
                         if (change.pressed && !wasPressed) {
                             wasPressed = true
-                            particleState.emitBurst(change.position, count = burstCount)
+                            particleState.emitBurst(
+                                origin = change.position,
+                                count = burstCount,
+                                ringRadius = ringRadius
+                            )
                         } else if (change.pressed) {
                             particleState.emitTrail(change.position)
                         } else {
@@ -218,7 +293,110 @@ fun Modifier.liquidGlassTouchParticles(
         }
         .drawWithContent {
             drawContent()
-            if (!reduceAnimations && particleState.particles.isNotEmpty()) {
+            if (!reduceAnimations && particleState.hasActiveEffects) {
+                drawLiquidParticles(particleState)
+            }
+        }
+}
+
+/**
+ * Adds tactile Liquid Plus press compression + spring rebound + radial water glow + bubbles & stars
+ * to any clickable card, app icon tile, or panel row.
+ */
+@Composable
+fun Modifier.liquidGlassPressClickable(
+    reduceAnimations: Boolean = false,
+    pressedScale: Float = 0.91f,
+    burstCount: Int = 10,
+    onClick: () -> Unit
+): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = if (reduceAnimations) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        },
+        label = "liquid_tile_press_scale"
+    )
+    var touchPoint by remember { mutableStateOf(Offset.Zero) }
+    val rippleProgress = remember { Animatable(0f) }
+    val particleState = rememberLiquidParticleState(reduceAnimations)
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(isPressed) {
+        if (isPressed && !reduceAnimations) {
+            scope.launch {
+                rippleProgress.snapTo(0f)
+                rippleProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+    }
+
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(reduceAnimations, burstCount) {
+            awaitPointerEventScope {
+                var wasPressed = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull()
+                    if (change != null) {
+                        if (change.pressed) {
+                            touchPoint = change.position
+                            if (!reduceAnimations) {
+                                if (!wasPressed) {
+                                    wasPressed = true
+                                    particleState.emitBurst(change.position, count = burstCount, ringRadius = 64f)
+                                } else {
+                                    particleState.emitTrail(change.position)
+                                }
+                            }
+                        } else {
+                            wasPressed = false
+                        }
+                    }
+                }
+            }
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = ripple(bounded = true, color = GlacierCyan),
+            onClick = onClick
+        )
+        .drawWithContent {
+            drawContent()
+            if (!reduceAnimations && rippleProgress.value > 0f && rippleProgress.value < 1f) {
+                val maxRadius = size.maxDimension * 0.95f
+                val radius = maxRadius * rippleProgress.value
+                val alpha = (1f - rippleProgress.value) * 0.36f
+                val center = if (touchPoint == Offset.Zero) center else touchPoint
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            CrystalWhite.copy(alpha = alpha),
+                            CrystalAquaGlow.copy(alpha = alpha * 0.55f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = radius.coerceAtLeast(1f)
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            }
+            if (!reduceAnimations && particleState.hasActiveEffects) {
                 drawLiquidParticles(particleState)
             }
         }
@@ -269,7 +447,7 @@ fun LiquidGlassSurface(
     }
 
     val particleModifier = if (enableTouchParticles && !reduceAnimations) {
-        Modifier.liquidGlassTouchParticles(reduceAnimations = false, burstCount = 6)
+        Modifier.liquidGlassTouchParticles(reduceAnimations = false, burstCount = 8)
     } else {
         Modifier
     }
@@ -331,7 +509,7 @@ fun LiquidGlassSurface(
 
 /**
  * Tactile pill/capsule button with press-compression, spring rebound, specular shift,
- * fast-decaying radial touch light ripple, and star/water sparkle particles.
+ * fast-decaying radial touch light ripple, and Liquid Plus bubble + star particles.
  */
 @Composable
 fun LiquidGlassCapsule(
@@ -347,7 +525,7 @@ fun LiquidGlassCapsule(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
+        targetValue = if (isPressed) 0.92f else 1f,
         animationSpec = if (reduceAnimations) {
             snap()
         } else {
@@ -370,7 +548,7 @@ fun LiquidGlassCapsule(
                 rippleProgress.snapTo(0f)
                 rippleProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -395,7 +573,7 @@ fun LiquidGlassCapsule(
                                 if (!reduceAnimations) {
                                     if (!wasPressed) {
                                         wasPressed = true
-                                        particleState.emitBurst(change.position, count = 8)
+                                        particleState.emitBurst(change.position, count = 10, ringRadius = 68f)
                                     } else {
                                         particleState.emitTrail(change.position)
                                     }
@@ -422,11 +600,12 @@ fun LiquidGlassCapsule(
         contentPadding = contentPadding
     ) {
         Box(
-            modifier = Modifier.drawBehind {
+            modifier = Modifier.drawWithContent {
+                drawContent()
                 if (!reduceAnimations && rippleProgress.value > 0f && rippleProgress.value < 1f) {
-                    val maxRadius = size.maxDimension * 0.90f
+                    val maxRadius = size.maxDimension * 0.95f
                     val radius = maxRadius * rippleProgress.value
-                    val alpha = (1f - rippleProgress.value) * 0.38f
+                    val alpha = (1f - rippleProgress.value) * 0.40f
                     val center = if (touchPoint == Offset.Zero) center else touchPoint
                     drawCircle(
                         brush = Brush.radialGradient(
@@ -442,7 +621,7 @@ fun LiquidGlassCapsule(
                         center = center
                     )
                 }
-                if (!reduceAnimations && particleState.particles.isNotEmpty()) {
+                if (!reduceAnimations && particleState.hasActiveEffects) {
                     drawLiquidParticles(particleState)
                 }
             },
@@ -450,6 +629,30 @@ fun LiquidGlassCapsule(
             content = content
         )
     }
+}
+
+/**
+ * Compact circular Liquid Plus icon button with press-squish, spring rebound, bubbles, and stars.
+ */
+@Composable
+fun LiquidGlassIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    sizeDp: Dp = 36.dp,
+    reduceAnimations: Boolean = false,
+    tintColor: Color = CrystalWhite,
+    content: @Composable BoxScope.() -> Unit
+) {
+    LiquidGlassCapsule(
+        onClick = onClick,
+        modifier = modifier.size(sizeDp),
+        reduceAnimations = reduceAnimations,
+        glassOpacity = 0.52f,
+        tintColor = tintColor,
+        shape = CircleShape,
+        contentPadding = PaddingValues(0.dp),
+        content = content
+    )
 }
 
 fun supportsHardwareWindowBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

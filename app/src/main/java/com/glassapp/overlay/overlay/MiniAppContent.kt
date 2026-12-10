@@ -1,5 +1,6 @@
 package com.glassapp.overlay.overlay
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -12,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,8 +47,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Splitscreen
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,10 +71,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import com.glassapp.overlay.data.ChatBubbleMessage
 import com.glassapp.overlay.data.MiniAppType
 import com.glassapp.overlay.data.WindowContentKind
@@ -86,6 +90,7 @@ import com.glassapp.overlay.ui.theme.InkMuted
 import com.glassapp.overlay.ui.theme.InkSlate
 import com.glassapp.overlay.ui.theme.JetBrainsMonoFontFamily
 import com.glassapp.overlay.ui.theme.LiquidGlassCapsule
+import com.glassapp.overlay.ui.theme.LiquidGlassIconButton
 import com.glassapp.overlay.ui.theme.LiquidGlassSurface
 import com.glassapp.overlay.ui.theme.PlusJakartaSansFontFamily
 import kotlinx.coroutines.delay
@@ -100,6 +105,7 @@ fun FloatingMiniAppRouter(
     reduceAnimations: Boolean,
     onSaveQuickNote: (String) -> Unit,
     onRequestTextFocus: (Boolean) -> Unit,
+    onLaunchNativeApp: (packageName: String, splitAdjacent: Boolean) -> Unit,
     onCloseWindow: () -> Unit
 ) {
     when (kind) {
@@ -132,6 +138,14 @@ fun FloatingMiniAppRouter(
             reduceAnimations = reduceAnimations,
             onRequestTextFocus = onRequestTextFocus
         )
+        is WindowContentKind.AppPortal -> AppPortalMiniApp(
+            appLabel = kind.appLabel,
+            packageName = kind.packageName,
+            suggestedWebUrl = kind.suggestedWebUrl,
+            reduceAnimations = reduceAnimations,
+            onRequestTextFocus = onRequestTextFocus,
+            onLaunchNativeApp = onLaunchNativeApp
+        )
         is WindowContentKind.QuickReply -> Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             QuickReplyMiniApp(
                 bubbleKey = kind.bubbleKey,
@@ -141,6 +155,169 @@ fun FloatingMiniAppRouter(
                 onCloseWindow = onCloseWindow
             )
         }
+    }
+}
+
+@Composable
+private fun AppPortalMiniApp(
+    appLabel: String,
+    packageName: String,
+    suggestedWebUrl: String?,
+    reduceAnimations: Boolean,
+    onRequestTextFocus: (Boolean) -> Unit,
+    onLaunchNativeApp: (packageName: String, splitAdjacent: Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    var embeddedWebMode by remember(packageName) { mutableStateOf(false) }
+    val appIconBitmap = remember(packageName) {
+        runCatching {
+            context.packageManager.getApplicationIcon(packageName).toImageBitmapOrNull()
+        }.getOrNull()
+    }
+
+    if (embeddedWebMode) {
+        val targetUrl = suggestedWebUrl
+            ?: "https://www.google.com/search?q=${Uri.encode("$appLabel web")}"
+        WebBrowserMiniApp(
+            initialUrl = targetUrl,
+            showAddressBar = true,
+            reduceAnimations = reduceAnimations,
+            onRequestTextFocus = onRequestTextFocus
+        )
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            glassOpacity = 0.60f,
+            elevation = 0.dp,
+            reduceAnimations = reduceAnimations,
+            contentPadding = PaddingValues(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (appIconBitmap != null) {
+                    Image(
+                        bitmap = appIconBitmap,
+                        contentDescription = appLabel,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = appLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkSlate,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
+                        color = InkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        LiquidGlassCapsule(
+            onClick = { onLaunchNativeApp(packageName, false) },
+            modifier = Modifier.fillMaxWidth(),
+            reduceAnimations = reduceAnimations,
+            tintColor = CrystalAquaGlow,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Buka Freeform OS",
+                    tint = DeepRefractionTeal,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "Luncurkan Freeform OS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InkSlate
+                )
+            }
+        }
+
+        LiquidGlassCapsule(
+            onClick = { onLaunchNativeApp(packageName, true) },
+            modifier = Modifier.fillMaxWidth(),
+            reduceAnimations = reduceAnimations,
+            tintColor = CrystalWhite,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Default.Splitscreen,
+                    contentDescription = "Buka Berdampingan",
+                    tint = DeepRefractionTeal,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "Buka Berdampingan (Split)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InkSlate
+                )
+            }
+        }
+
+        LiquidGlassCapsule(
+            onClick = { embeddedWebMode = true },
+            modifier = Modifier.fillMaxWidth(),
+            reduceAnimations = reduceAnimations,
+            tintColor = CrystalAquaGlow.copy(alpha = 0.72f),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Default.Language,
+                    contentDescription = "Mode Web Mengambang",
+                    tint = DeepRefractionTeal,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "Buka Versi Web di Jendela Ini",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InkSlate
+                )
+            }
+        }
+
+        Text(
+            text = "Jendela kaca tetap mengambang di atas layar saat Anda memakai $appLabel.",
+            style = MaterialTheme.typography.bodySmall,
+            fontSize = 11.sp,
+            color = InkMuted,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -180,6 +357,7 @@ private fun QuickNotesMiniApp(
             shape = RoundedCornerShape(16.dp),
             glassOpacity = 0.55f,
             elevation = 0.dp,
+            reduceAnimations = reduceAnimations,
             contentPadding = PaddingValues(12.dp)
         ) {
             BasicTextField(
@@ -246,6 +424,7 @@ private fun QuickNotesMiniApp(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebBrowserMiniApp(
     initialUrl: String,
@@ -280,9 +459,10 @@ private fun WebBrowserMiniApp(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
+                LiquidGlassIconButton(
                     onClick = { if (webViewRef?.canGoBack() == true) webViewRef?.goBack() },
-                    modifier = Modifier.size(34.dp)
+                    sizeDp = 34.dp,
+                    reduceAnimations = reduceAnimations
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = InkSlate, modifier = Modifier.size(16.dp))
                 }
@@ -303,6 +483,7 @@ private fun WebBrowserMiniApp(
                     shape = CircleShape,
                     glassOpacity = 0.65f,
                     elevation = 0.dp,
+                    reduceAnimations = reduceAnimations,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
                 ) {
                     BasicTextField(
@@ -341,24 +522,26 @@ private fun WebBrowserMiniApp(
                     Icon(Icons.Default.Language, contentDescription = "Buka URL", tint = DeepRefractionTeal, modifier = Modifier.size(15.dp))
                 }
 
-                IconButton(
+                LiquidGlassIconButton(
                     onClick = { webViewRef?.reload() },
-                    modifier = Modifier.size(34.dp)
+                    sizeDp = 34.dp,
+                    reduceAnimations = reduceAnimations
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Muat ulang", tint = InkSlate, modifier = Modifier.size(16.dp))
                 }
 
-                IconButton(
+                LiquidGlassIconButton(
                     onClick = {
                         runCatching {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl)).apply {
+                                Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                             )
                         }
                     },
-                    modifier = Modifier.size(34.dp)
+                    sizeDp = 34.dp,
+                    reduceAnimations = reduceAnimations
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Buka di browser penuh", tint = DeepRefractionTeal, modifier = Modifier.size(16.dp))
                 }
@@ -377,6 +560,8 @@ private fun WebBrowserMiniApp(
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
                         settings.setSupportZoom(true)
@@ -386,9 +571,12 @@ private fun WebBrowserMiniApp(
                         isFocusable = true
                         isFocusableInTouchMode = true
                         setOnTouchListener { v, event ->
-                            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                                onRequestTextFocus(true)
-                                v.requestFocusFromTouch()
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    onRequestTextFocus(true)
+                                    v.requestFocusFromTouch()
+                                }
+                                MotionEvent.ACTION_UP -> v.performClick()
                             }
                             false
                         }

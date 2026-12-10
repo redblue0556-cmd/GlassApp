@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
@@ -65,7 +66,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,7 +96,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.glassapp.overlay.data.AppLaunchOutcome
 import com.glassapp.overlay.data.ChatBubbleMessage
 import com.glassapp.overlay.data.FloatingWindowSpec
 import com.glassapp.overlay.data.GlassPreferencesRepository
@@ -116,8 +118,10 @@ import com.glassapp.overlay.ui.theme.GlassAppTheme
 import com.glassapp.overlay.ui.theme.InkMuted
 import com.glassapp.overlay.ui.theme.InkSlate
 import com.glassapp.overlay.ui.theme.LiquidGlassCapsule
+import com.glassapp.overlay.ui.theme.LiquidGlassIconButton
 import com.glassapp.overlay.ui.theme.LiquidGlassSurface
 import com.glassapp.overlay.ui.theme.PlusJakartaSansFontFamily
+import com.glassapp.overlay.ui.theme.liquidGlassPressClickable
 import com.glassapp.overlay.ui.theme.liquidGlassTouchParticles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -463,11 +467,14 @@ class FloatingWindowManager(
                             hideDockMenu()
                             scope.launch { prefsRepo.recordRecentPackage(app.packageName) }
                             if (appsRepo.supportsFreeformWindows()) {
-                                appsRepo.launchAppInFreeformOrAdjacent(app.packageName)
+                                val outcome = appsRepo.launchAppInFreeformOrAdjacent(app.packageName)
+                                if (outcome !is AppLaunchOutcome.LaunchedFreeform) {
+                                    openAppPortal(app.label, app.packageName, app.suggestedWebUrl)
+                                }
                             } else if (app.suggestedWebUrl != null) {
                                 openWebCompanion(app.label, app.packageName, app.suggestedWebUrl)
                             } else {
-                                appsRepo.launchAppInFreeformOrAdjacent(app.packageName)
+                                openAppPortal(app.label, app.packageName, null)
                             }
                         },
                         onCloseAllWindows = {
@@ -583,6 +590,31 @@ class FloatingWindowManager(
             yPx = dpToPx(72) + offset,
             widthDp = defaultWidthDp,
             heightDp = defaultHeightDp,
+            isMinimized = false,
+            zOrder = ++zCounter
+        )
+        addAndAttachWindow(spec)
+    }
+
+    fun openAppPortal(appLabel: String, packageName: String, suggestedWebUrl: String?) {
+        val existing = _windows.value.find {
+            it.kind is WindowContentKind.AppPortal && it.packageName == packageName
+        }
+        if (existing != null) {
+            restoreWindow(existing.id)
+            return
+        }
+
+        val offset = (_windows.value.size % 4) * dpToPx(14)
+        val spec = FloatingWindowSpec(
+            id = "portal_${packageName}_${UUID.randomUUID().toString().take(6)}",
+            title = appLabel,
+            kind = WindowContentKind.AppPortal(appLabel, packageName, suggestedWebUrl),
+            packageName = packageName,
+            xPx = dpToPx(20) + offset,
+            yPx = dpToPx(96) + offset,
+            widthDp = 280,
+            heightDp = 286,
             isMinimized = false,
             zOrder = ++zCounter
         )
@@ -737,6 +769,9 @@ class FloatingWindowManager(
                             onRequestTextFocus = { needFocus ->
                                 val host = floatingHosts[spec.id] ?: return@FloatingMiniAppRouter
                                 setWindowFocusable(host, needFocus)
+                            },
+                            onLaunchNativeApp = { pkg, splitAdjacent ->
+                                appsRepo.launchAppInFreeformOrAdjacent(pkg, forceSplitAdjacent = splitAdjacent)
                             },
                             onCloseWindow = { closeWindow(spec.id) }
                         )
@@ -991,13 +1026,17 @@ private fun EdgeGlassHandleOverlay(
         horizontalAlignment = if (prefs.sidebarOnLeft) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Sleek translucent Liquid Glass edge bar matching Smart Sidebar handle in the video
+        // Sleek translucent Liquid Glass edge bar with spring squish + bubble/star burst
         Box(
             modifier = Modifier
                 .width(28.dp)
                 .height(92.dp)
-                .liquidGlassTouchParticles(reduceAnimations = prefs.reduceAnimations, burstCount = 6)
-                .clickable(onClick = onTapHandle),
+                .liquidGlassPressClickable(
+                    reduceAnimations = prefs.reduceAnimations,
+                    pressedScale = 0.88f,
+                    burstCount = 8,
+                    onClick = onTapHandle
+                ),
             contentAlignment = if (prefs.sidebarOnLeft) Alignment.CenterStart else Alignment.CenterEnd
         ) {
             LiquidGlassSurface(
@@ -1197,7 +1236,7 @@ private fun FloatingEdgeSidebarDock(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    LiquidGlassIconButton(
                         onClick = {
                             showSearch = !showSearch
                             if (!showSearch) {
@@ -1205,7 +1244,9 @@ private fun FloatingEdgeSidebarDock(
                                 onSearchFocusChanged(false)
                             }
                         },
-                        modifier = Modifier.size(34.dp)
+                        sizeDp = 36.dp,
+                        reduceAnimations = prefs.reduceAnimations,
+                        tintColor = if (showSearch) CrystalAquaGlow else CrystalWhite
                     ) {
                         Icon(
                             Icons.Default.Search,
@@ -1214,7 +1255,11 @@ private fun FloatingEdgeSidebarDock(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                    LiquidGlassIconButton(
+                        onClick = onDismiss,
+                        sizeDp = 36.dp,
+                        reduceAnimations = prefs.reduceAnimations
+                    ) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Tutup bilah sisi",
@@ -1295,8 +1340,12 @@ private fun FloatingEdgeSidebarDock(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .liquidGlassTouchParticles(reduceAnimations = prefs.reduceAnimations, burstCount = 6)
-                                .clickable { onLaunchMiniApp(miniApp) }
+                                .liquidGlassPressClickable(
+                                    reduceAnimations = prefs.reduceAnimations,
+                                    pressedScale = 0.89f,
+                                    burstCount = 10,
+                                    onClick = { onLaunchMiniApp(miniApp) }
+                                )
                                 .padding(vertical = 4.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1359,8 +1408,12 @@ private fun AppOrbTile(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .liquidGlassTouchParticles(reduceAnimations = reduceAnimations, burstCount = 6)
-            .clickable(onClick = onClick)
+            .liquidGlassPressClickable(
+                reduceAnimations = reduceAnimations,
+                pressedScale = 0.89f,
+                burstCount = 10,
+                onClick = onClick
+            )
             .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1517,14 +1570,22 @@ private fun FloatingGlassWindowFrame(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onMinimize, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Minimize, contentDescription = "Perkecil ke gelembung", tint = InkSlate, modifier = Modifier.size(15.dp))
+                        LiquidGlassIconButton(
+                            onClick = onMinimize,
+                            sizeDp = 28.dp,
+                            reduceAnimations = reduceAnimations
+                        ) {
+                            Icon(Icons.Default.Minimize, contentDescription = "Perkecil ke gelembung", tint = InkSlate, modifier = Modifier.size(14.dp))
                         }
-                        IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Tutup jendela", tint = InkSlate, modifier = Modifier.size(15.dp))
+                        LiquidGlassIconButton(
+                            onClick = onClose,
+                            sizeDp = 28.dp,
+                            reduceAnimations = reduceAnimations
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Tutup jendela", tint = InkSlate, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -1606,6 +1667,7 @@ private fun iconForMiniApp(type: MiniAppType) = when (type) {
 private fun iconForWindowKind(kind: WindowContentKind) = when (kind) {
     is WindowContentKind.MiniApp -> iconForMiniApp(kind.type)
     is WindowContentKind.WebCompanion -> Icons.Default.Language
+    is WindowContentKind.AppPortal -> Icons.Default.Apps
     is WindowContentKind.QuickReply -> Icons.Default.ChatBubble
 }
 
@@ -1620,7 +1682,7 @@ fun Drawable.toImageBitmapOrNull(): androidx.compose.ui.graphics.ImageBitmap? {
         }
         val w = intrinsicWidth.coerceIn(64, 144)
         val h = intrinsicHeight.coerceIn(64, 144)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h)
         val canvas = Canvas(bmp)
         setBounds(0, 0, canvas.width, canvas.height)
         draw(canvas)

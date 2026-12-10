@@ -48,12 +48,11 @@ data class CompanionUiState(
 
 class GlassMainViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val context = application.applicationContext
-    private val prefsRepo = GlassPreferencesRepository(context)
-    private val appsRepo = InstalledAppsRepository(context)
+    private val prefsRepo = GlassPreferencesRepository(application)
+    private val appsRepo = InstalledAppsRepository(application)
 
     private val _permissions = MutableStateFlow(
-        PermissionHelper.checkPermissions(context, FloatingOverlayService.isRunning.value)
+        PermissionHelper.checkPermissions(application, FloatingOverlayService.isRunning.value)
     )
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val _searchQuery = MutableStateFlow("")
@@ -87,14 +86,15 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
         refreshApps()
         viewModelScope.launch {
             FloatingOverlayService.isRunning.collect { running ->
-                _permissions.value = PermissionHelper.checkPermissions(context, running)
+                _permissions.value = PermissionHelper.checkPermissions(getApplication(), running)
             }
         }
     }
 
     fun refreshPermissions() {
+        val app = getApplication<Application>()
         val updated = PermissionHelper.checkPermissions(
-            context,
+            app,
             FloatingOverlayService.isRunning.value
         )
         _permissions.value = updated
@@ -102,7 +102,7 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
             uiState.value.preferences.launcherBubbleEnabled &&
             !updated.serviceRunning
         ) {
-            FloatingOverlayService.startOrb(context)
+            FloatingOverlayService.startOrb(app)
         }
         if (_installedApps.value.isEmpty() && !_isLoadingApps.value) {
             refreshApps()
@@ -122,17 +122,18 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setLauncherBubbleEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
         viewModelScope.launch {
             prefsRepo.setLauncherBubbleEnabled(enabled)
             if (enabled) {
                 if (_permissions.value.canDrawOverlays) {
-                    FloatingOverlayService.startOrb(context)
+                    FloatingOverlayService.startOrb(app)
                     _toastMessages.tryEmit("Garis bilah sisi kaca aktif di tepi layar.")
                 } else {
                     _toastMessages.tryEmit("Aktifkan izin Tampilkan di atas aplikasi lain terlebih dahulu.")
                 }
             } else {
-                FloatingOverlayService.stop(context)
+                FloatingOverlayService.stop(app)
                 _toastMessages.tryEmit("Bilah sisi kaca dinonaktifkan.")
             }
         }
@@ -159,55 +160,80 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun launchMiniApp(type: MiniAppType) {
+        val app = getApplication<Application>()
         if (!_permissions.value.canDrawOverlays) {
             _toastMessages.tryEmit("Aktifkan izin Tampilkan di atas aplikasi lain untuk membuka jendela mengambang.")
             return
         }
-        FloatingOverlayService.openMiniApp(context, type)
+        FloatingOverlayService.openMiniApp(app, type)
     }
 
-    fun launchAppInFloatingOrFreeform(app: InstalledAppInfo, preferWebCompanion: Boolean = false) {
-        viewModelScope.launch { prefsRepo.recordRecentPackage(app.packageName) }
-        val webUrl = app.suggestedWebUrl
-        val shouldUseWeb = (preferWebCompanion || !appsRepo.supportsFreeformWindows()) &&
-            webUrl != null &&
-            _permissions.value.canDrawOverlays
-        if (shouldUseWeb) {
-            FloatingOverlayService.openWebCompanion(context, app.label, app.packageName, webUrl)
+    fun launchAppInFloatingOrFreeform(
+        appInfo: InstalledAppInfo,
+        preferWebCompanion: Boolean = false,
+        forceSplitAdjacent: Boolean = false
+    ) {
+        val app = getApplication<Application>()
+        viewModelScope.launch { prefsRepo.recordRecentPackage(appInfo.packageName) }
+
+        if (preferWebCompanion && _permissions.value.canDrawOverlays) {
+            val url = appsRepo.resolveUniversalWebUrl(appInfo.label, appInfo.packageName)
+            FloatingOverlayService.openWebCompanion(app, appInfo.label, appInfo.packageName, url)
             return
         }
 
-        if (_permissions.value.canDrawOverlays && !FloatingOverlayService.isRunning.value) {
-            FloatingOverlayService.startOrb(context)
+        if (forceSplitAdjacent) {
+            if (_permissions.value.canDrawOverlays && !FloatingOverlayService.isRunning.value) {
+                FloatingOverlayService.startOrb(app)
+            }
+            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName, forceSplitAdjacent = true)) {
+                is AppLaunchOutcome.LaunchedFreeform -> _toastMessages.tryEmit("${appInfo.label} dibuka dalam mode berdampingan.")
+                is AppLaunchOutcome.LaunchedStandard -> _toastMessages.tryEmit("${appInfo.label} dibuka berdampingan.")
+                is AppLaunchOutcome.Failed -> _toastMessages.tryEmit(outcome.reason)
+            }
+            return
         }
 
-        when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(app.packageName)) {
-            is AppLaunchOutcome.LaunchedFreeform -> {
-                _toastMessages.tryEmit("${app.label} dibuka dalam mode Freeform.")
-            }
-            is AppLaunchOutcome.LaunchedStandard -> {
-                if (app.suggestedWebUrl != null) {
-                    _toastMessages.tryEmit("Perangkat membatasi freeform OS; gunakan Mode Web Mengambang untuk overlay penuh.")
-                } else {
-                    _toastMessages.tryEmit("${app.label} dibuka. Gunakan ikon + mengambang untuk mini-app.")
+        if (!_permissions.value.canDrawOverlays) {
+            _toastMessages.tryEmit("Aktifkan izin overlay agar ${appInfo.label} dapat dibuka di jendela mengambang.")
+            appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName)
+            return
+        }
+
+        if (!FloatingOverlayService.isRunning.value) {
+            FloatingOverlayService.startOrb(app)
+        }
+
+        if (appsRepo.supportsFreeformWindows()) {
+            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName)) {
+                is AppLaunchOutcome.LaunchedFreeform -> {
+                    _toastMessages.tryEmit("${appInfo.label} dibuka dalam jendela Freeform OS.")
+                }
+                is AppLaunchOutcome.LaunchedStandard -> {
+                    FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)
+                }
+                is AppLaunchOutcome.Failed -> {
+                    FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)
+                    _toastMessages.tryEmit(outcome.reason)
                 }
             }
-            is AppLaunchOutcome.Failed -> {
-                _toastMessages.tryEmit(outcome.reason)
-            }
+        } else if (appInfo.suggestedWebUrl != null) {
+            FloatingOverlayService.openWebCompanion(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)
+        } else {
+            FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, null)
         }
     }
 
-    fun createHomeShortcut(app: InstalledAppInfo) {
-        val requested = ShortcutHelper.pinInstalledAppShortcut(context, app)
+    fun createHomeShortcut(appInfo: InstalledAppInfo) {
+        val requested = ShortcutHelper.pinInstalledAppShortcut(getApplication(), appInfo)
         _toastMessages.tryEmit(
-            if (requested) "Permintaan pintasan ${app.label} dikirim ke layar utama."
+            if (requested) "Permintaan pintasan ${appInfo.label} dikirim ke layar utama."
             else "Launcher perangkat tidak mendukung pintasan tersemat."
         )
     }
 
-    fun openAppInfo(app: InstalledAppInfo) {
-        appsRepo.openAppInfo(app.packageName)
+    fun openAppInfo(appInfo: InstalledAppInfo) {
+        appsRepo.openAppInfo(appInfo.packageName)
     }
 
     fun closeAllFloatingWindows() {
@@ -225,6 +251,8 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
             val found = _installedApps.value.find { it.packageName == targetPackage }
             if (found != null) {
                 launchAppInFloatingOrFreeform(found, preferWebCompanion = found.suggestedWebUrl != null && !appsRepo.supportsFreeformWindows())
+            } else if (_permissions.value.canDrawOverlays) {
+                FloatingOverlayService.openAppPortal(getApplication(), targetPackage, targetPackage, null)
             } else {
                 appsRepo.launchAppInFreeformOrAdjacent(targetPackage)
             }
