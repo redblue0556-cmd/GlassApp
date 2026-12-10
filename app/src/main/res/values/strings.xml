@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">glass_app</string>
+    <string name="app_tagline">Aplikasi asli &amp; mini-app di jendela mengambang</string>
+    <string name="status_ready">Siap - ketuk aplikasi untuk membukanya</string>
+    <string name="status_needs_permission">Perlu izin agar jendela mengambang aktif</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_subtitle">Gelembung peluncur • Kartu pesan</string>
+    <string name="search_apps_hint">Cari aplikasi…</string>
+    <string name="open_in_floating_title">Buka di jendela mengambang</string>
+    <string name="recently_used_label">Terakhir dipakai</string>
+    <string name="action_open_floating">Buka di jendela mengambang</string>
+    <string name="action_create_shortcut">Buat pintasan di layar utama</string>
+    <string name="action_app_info">Info aplikasi</string>
+    <string name="close_all_windows">Tutup semua</string>
+    <string name="service_notification_channel_name">Floating Glass Engine</string>
+    <string name="service_notification_channel_desc">Menjaga gelembung dan jendela mengambang glass_app tetap aktif</string>
+    <string name="service_notification_title">glass_app aktif</string>
+    <string name="service_notification_body">Tarik atau ketuk garis kaca di sisi layar untuk membuka aplikasi.</string>
+    <string name="service_special_use_explanation">Menampilkan gelembung peluncur, jendela mengambang, dan kartu balas cepat di atas aplikasi lain.</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "glass_app",
+  "description": "Crystal Liquid Glass floating window, mini-app, and chat-bubble multitasking utility for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
