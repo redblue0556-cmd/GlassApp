@@ -62,7 +62,7 @@ data class OverlayPreferences(
     val reduceAnimations: Boolean = false,
     val enableWindowBlur: Boolean = true,
     val sidebarOnLeft: Boolean = false,
-    val glassOpacity: Float = 0.42f,
+    val glassOpacity: Float = 0.18f,
     val savedQuickNote: String = "",
     val recentPackages: List<String> = emptyList()
 )

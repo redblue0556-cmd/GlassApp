@@ -121,6 +121,7 @@ import com.glassapp.overlay.ui.theme.LiquidGlassCapsule
 import com.glassapp.overlay.ui.theme.LiquidGlassIconButton
 import com.glassapp.overlay.ui.theme.LiquidGlassSurface
 import com.glassapp.overlay.ui.theme.PlusJakartaSansFontFamily
+import com.glassapp.overlay.ui.theme.PrismCyan
 import com.glassapp.overlay.ui.theme.liquidGlassPressClickable
 import com.glassapp.overlay.ui.theme.liquidGlassTouchParticles
 import kotlinx.coroutines.CoroutineScope
@@ -427,19 +428,24 @@ class FloatingWindowManager(
         val onLeft = _preferences.value.sidebarOnLeft
         val widthPx = dpToPx(112).coerceAtMost((screenWidthPx() * 0.35f).roundToInt())
         val heightPx = (screenHeightPx() * 0.74f).roundToInt().coerceAtLeast(dpToPx(340))
+        val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && _preferences.value.enableWindowBlur
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val params = WindowManager.LayoutParams(
             widthPx,
             heightPx,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            if (useBlur) baseFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND else baseFlags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = (if (onLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
             x = dpToPx(8)
             y = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+            if (useBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurBehindRadius = 24
+            }
         }
 
         val lifecycleOwner = OverlayLifecycleOwner()
@@ -667,19 +673,24 @@ class FloatingWindowManager(
             maxHeightPx = (screenHeightPx() * 0.88f).roundToInt()
         )
 
+        val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && _preferences.value.enableWindowBlur
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val params = WindowManager.LayoutParams(
             clamped.width,
             clamped.height,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            if (useBlur) baseFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND else baseFlags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = clamped.x
             y = clamped.y
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+            if (useBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurBehindRadius = 28
+            }
         }
 
         val lifecycleOwner = OverlayLifecycleOwner()
@@ -1042,20 +1053,20 @@ private fun EdgeGlassHandleOverlay(
             LiquidGlassSurface(
                 modifier = Modifier
                     .padding(horizontal = 3.dp)
-                    .width(6.5.dp)
-                    .height(78.dp),
+                    .width(7.dp)
+                    .height(82.dp),
                 shape = CircleShape,
-                glassOpacity = 0.64f,
-                tintColor = CrystalAquaGlow,
-                rimWidth = 1.25.dp,
-                elevation = 8.dp,
+                glassOpacity = 0.24f,
+                tintColor = PrismCyan,
+                rimWidth = 1.4.dp,
+                elevation = 10.dp,
                 reduceAnimations = prefs.reduceAnimations,
                 enableTouchParticles = false
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(CrystalWhite.copy(alpha = 0.35f))
+                        .background(CrystalWhite.copy(alpha = 0.22f))
                 )
             }
         }
@@ -1067,8 +1078,8 @@ private fun EdgeGlassHandleOverlay(
                     .padding(horizontal = 4.dp)
                     .size(46.dp),
                 reduceAnimations = prefs.reduceAnimations,
-                glassOpacity = 0.72f,
-                tintColor = CrystalAquaGlow,
+                glassOpacity = 0.22f,
+                tintColor = PrismCyan,
                 contentPadding = PaddingValues(0.dp)
             ) {
                 Icon(
@@ -1089,7 +1100,7 @@ private fun EdgeGlassHandleOverlay(
                     onClick = { onTapChatBubble(bubble) },
                     modifier = Modifier.size(46.dp),
                     reduceAnimations = prefs.reduceAnimations,
-                    glassOpacity = 0.76f,
+                    glassOpacity = 0.26f,
                     tintColor = CrystalWhite,
                     contentPadding = PaddingValues(0.dp)
                 ) {
@@ -1219,7 +1230,7 @@ private fun FloatingEdgeSidebarDock(
         LiquidGlassSurface(
             modifier = Modifier.fillMaxSize(),
             shape = RoundedCornerShape(30.dp),
-            glassOpacity = (prefs.glassOpacity + 0.14f).coerceAtMost(0.76f),
+            glassOpacity = prefs.glassOpacity.coerceIn(0.12f, 0.64f),
             tintColor = CrystalIceTint,
             elevation = 16.dp,
             reduceAnimations = prefs.reduceAnimations,
@@ -1353,9 +1364,9 @@ private fun FloatingEdgeSidebarDock(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CrystalAquaGlow.copy(alpha = 0.38f))
-                                    .border(1.dp, CrystalWhite.copy(alpha = 0.85f), RoundedCornerShape(14.dp)),
+                                    .clip(CircleShape)
+                                    .background(CrystalWhite.copy(alpha = 0.28f))
+                                    .border(1.2.dp, CrystalWhite.copy(alpha = 0.90f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1367,8 +1378,15 @@ private fun FloatingEdgeSidebarDock(
                             }
                             Text(
                                 text = miniApp.title,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                        color = Color(0xE0FFFFFF),
+                                        offset = Offset.Zero,
+                                        blurRadius = 6f
+                                    )
+                                ),
                                 fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InkSlate,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1424,14 +1442,14 @@ private fun AppOrbTile(
                 contentDescription = app.label,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(CircleShape)
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GlacierCyan.copy(alpha = 0.28f)),
+                    .clip(CircleShape)
+                    .background(GlacierCyan.copy(alpha = 0.30f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1443,8 +1461,15 @@ private fun AppOrbTile(
         }
         Text(
             text = app.label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color(0xE0FFFFFF),
+                    offset = Offset.Zero,
+                    blurRadius = 6f
+                )
+            ),
             fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
             color = InkSlate,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1495,10 +1520,10 @@ private fun FloatingGlassWindowFrame(
     ) {
         LiquidGlassSurface(
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(22.dp),
-            glassOpacity = (glassOpacity + 0.14f).coerceAtMost(0.86f),
+            shape = RoundedCornerShape(24.dp),
+            glassOpacity = (glassOpacity + 0.10f).coerceIn(0.16f, 0.72f),
             tintColor = if (isResizing) CrystalAquaGlow else CrystalIceTint,
-            rimWidth = if (isResizing) 2.dp else 1.25.dp,
+            rimWidth = if (isResizing) 2.dp else 1.4.dp,
             elevation = 16.dp,
             reduceAnimations = reduceAnimations,
             enableTouchParticles = false,
@@ -1509,8 +1534,8 @@ private fun FloatingGlassWindowFrame(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(32.dp)
-                        .background(CrystalWhite.copy(alpha = 0.72f))
+                        .height(34.dp)
+                        .background(CrystalWhite.copy(alpha = 0.42f))
                         .liquidGlassTouchParticles(reduceAnimations = reduceAnimations, burstCount = 6)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

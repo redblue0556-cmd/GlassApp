@@ -33,7 +33,7 @@ class GlassPreferencesRepository(private val context: Context) {
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             enableWindowBlur = prefs[Keys.ENABLE_WINDOW_BLUR] ?: true,
             sidebarOnLeft = prefs[Keys.SIDEBAR_ON_LEFT] ?: false,
-            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.42f,
+            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.18f,
             savedQuickNote = prefs[Keys.SAVED_QUICK_NOTE] ?: "",
             recentPackages = prefs[Keys.RECENT_PACKAGES]
                 ?.split("|")
@@ -63,7 +63,7 @@ class GlassPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setGlassOpacity(opacity: Float) {
-        context.glassDataStore.edit { it[Keys.GLASS_OPACITY] = opacity.coerceIn(0.20f, 0.80f) }
+        context.glassDataStore.edit { it[Keys.GLASS_OPACITY] = opacity.coerceIn(0.08f, 0.72f) }
     }
 
     suspend fun saveQuickNote(note: String) {

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -80,8 +81,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +112,7 @@ import com.glassapp.overlay.service.PermissionHelper
 import com.glassapp.overlay.ui.theme.AmberWarn
 import com.glassapp.overlay.ui.theme.CoralDismiss
 import com.glassapp.overlay.ui.theme.CrystalAquaGlow
+import com.glassapp.overlay.ui.theme.AnimeCrystalBackdrop
 import com.glassapp.overlay.ui.theme.CrystalIceTint
 import com.glassapp.overlay.ui.theme.CrystalWhite
 import com.glassapp.overlay.ui.theme.DeepRefractionTeal
@@ -114,16 +120,17 @@ import com.glassapp.overlay.ui.theme.EmeraldReady
 import com.glassapp.overlay.ui.theme.GlacierCyan
 import com.glassapp.overlay.ui.theme.InkMuted
 import com.glassapp.overlay.ui.theme.InkSlate
+import com.glassapp.overlay.ui.theme.LiquidDockTab
 import com.glassapp.overlay.ui.theme.LiquidGlassCapsule
 import com.glassapp.overlay.ui.theme.LiquidGlassIconButton
 import com.glassapp.overlay.ui.theme.LiquidGlassSurface
+import com.glassapp.overlay.ui.theme.LiquidMetaballDockBar
 import com.glassapp.overlay.ui.theme.PlusJakartaSansFontFamily
-import com.glassapp.overlay.ui.theme.SkyMistBottom
-import com.glassapp.overlay.ui.theme.SkyMistMid
-import com.glassapp.overlay.ui.theme.SkyMistTop
+import com.glassapp.overlay.ui.theme.PrismCyan
 import com.glassapp.overlay.ui.theme.liquidGlassPressClickable
 import com.glassapp.overlay.ui.theme.liquidGlassTouchParticles
 import com.glassapp.overlay.ui.theme.supportsHardwareWindowBlur
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,6 +145,10 @@ fun GlassCompanionScreen(
     var settingsExpanded by remember { mutableStateOf(false) }
     var showPermissionsSheet by remember { mutableStateOf(false) }
     var selectedAppForSheet by remember { mutableStateOf<InstalledAppInfo?>(null) }
+    var activeDockTab by remember { mutableStateOf(LiquidDockTab.HOME) }
+    val listState = rememberLazyListState()
+    val searchFocusRequester = remember { FocusRequester() }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -171,17 +182,16 @@ fun GlassCompanionScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(SkyMistTop, SkyMistMid, SkyMistBottom)
-                )
-            )
             .liquidGlassTouchParticles(
                 reduceAnimations = state.preferences.reduceAnimations,
                 burstCount = 10,
                 ringRadius = 90f
             )
     ) {
+        AnimeCrystalBackdrop(
+            modifier = Modifier.fillMaxSize()
+        )
+
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -204,12 +214,13 @@ fun GlassCompanionScreen(
                 }
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .widthIn(max = 820.dp)
                         .fillMaxSize()
                         .testTag("companion_lazy_list"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // 1. Clean Top Header (matches video's compact top bar)
@@ -262,13 +273,14 @@ fun GlassCompanionScreen(
                         )
                     }
 
-                    // 4. Search Bar ("Cari aplikasi...")
+                    // 4. Clear Prismatic Search Pill ("Cari aplikasi...")
                     item(key = "search_bar") {
                         LiquidGlassSurface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = CircleShape,
-                            glassOpacity = 0.70f,
-                            elevation = 4.dp,
+                            glassOpacity = (state.preferences.glassOpacity + 0.08f).coerceAtMost(0.60f),
+                            elevation = 8.dp,
+                            reduceAnimations = state.preferences.reduceAnimations,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp)
                         ) {
                             Row(
@@ -279,7 +291,7 @@ fun GlassCompanionScreen(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = "Cari",
-                                    tint = InkMuted,
+                                    tint = CrystalWhite,
                                     modifier = Modifier.size(19.dp)
                                 )
                                 BasicTextField(
@@ -289,18 +301,22 @@ fun GlassCompanionScreen(
                                     textStyle = TextStyle(
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 15.sp,
-                                        color = InkSlate
+                                        color = CrystalWhite,
+                                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
                                     ),
-                                    cursorBrush = SolidColor(GlacierCyan),
+                                    cursorBrush = SolidColor(PrismCyan),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .focusRequester(searchFocusRequester)
                                         .testTag("search_apps_input"),
                                     decorationBox = { inner ->
                                         if (state.searchQuery.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.search_apps_hint),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = InkMuted
+                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                    shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                                                ),
+                                                color = CrystalWhite.copy(alpha = 0.84f)
                                             )
                                         }
                                         inner()
@@ -315,7 +331,7 @@ fun GlassCompanionScreen(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Hapus pencarian",
-                                            tint = InkMuted,
+                                            tint = CrystalWhite,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -330,8 +346,10 @@ fun GlassCompanionScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = stringResource(R.string.recently_used_label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InkMuted
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        shadow = Shadow(Color(0xAA06120B), Offset(0f, 1f), 4f)
+                                    ),
+                                    color = CrystalWhite.copy(alpha = 0.90f)
                                 )
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     items(state.recentApps, key = { "recent_${it.packageName}" }) { app ->
@@ -372,8 +390,10 @@ fun GlassCompanionScreen(
                                     } else {
                                         "Tidak ada aplikasi yang cocok dengan \"${state.searchQuery}\"."
                                     },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InkMuted,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                                    ),
+                                    color = CrystalWhite,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -409,6 +429,41 @@ fun GlassCompanionScreen(
                 }
             }
         }
+
+        // Interactive Gooey Crystal Liquid Glass Pill Bar matching the video aesthetic
+        LiquidMetaballDockBar(
+            selectedTab = activeDockTab,
+            serviceRunning = state.permissions.serviceRunning,
+            reduceAnimations = state.preferences.reduceAnimations,
+            glassOpacity = state.preferences.glassOpacity,
+            onSelectHome = {
+                activeDockTab = LiquidDockTab.HOME
+                settingsExpanded = false
+                coroutineScope.launch { listState.animateScrollToItem(0) }
+            },
+            onToggleSettings = {
+                activeDockTab = LiquidDockTab.SETTINGS
+                settingsExpanded = !settingsExpanded
+                coroutineScope.launch { listState.animateScrollToItem(2) }
+            },
+            onFocusSearch = {
+                activeDockTab = LiquidDockTab.SEARCH
+                coroutineScope.launch {
+                    listState.animateScrollToItem(3)
+                    runCatching { searchFocusRequester.requestFocus() }
+                }
+            },
+            onToggleFloatingService = {
+                activeDockTab = LiquidDockTab.FLOATING
+                val next = !state.permissions.serviceRunning
+                if (next && !state.permissions.canDrawOverlays) {
+                    showPermissionsSheet = true
+                } else {
+                    viewModel.setLauncherBubbleEnabled(next)
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
 
         // Guided Permissions Modal Sheet (keeps main screen full-screen & uncluttered!)
         if (showPermissionsSheet) {
@@ -538,13 +593,17 @@ private fun HeaderBrandRow(
             Column {
                 Text(
                     text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = InkSlate
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        shadow = Shadow(Color(0xAA06120B), Offset(0f, 1.5f), 5f)
+                    ),
+                    color = CrystalWhite
                 )
                 Text(
                     text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        shadow = Shadow(Color(0x9906120B), Offset(0f, 1f), 4f)
+                    ),
+                    color = CrystalWhite.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -557,30 +616,40 @@ private fun HeaderBrandRow(
                     onClick = onCloseAll,
                     modifier = Modifier.testTag("close_all_button"),
                     reduceAnimations = reduceAnimations,
-                    tintColor = CoralDismiss.copy(alpha = 0.25f),
+                    glassOpacity = 0.18f,
+                    tintColor = CoralDismiss.copy(alpha = 0.35f),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
                 ) {
-                    Text("Tutup", style = MaterialTheme.typography.labelMedium, color = CoralDismiss)
+                    Text(
+                        text = "Tutup",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            shadow = Shadow(Color(0x77000000), Offset(0f, 1f), 3f)
+                        ),
+                        color = CrystalWhite
+                    )
                 }
             }
             LiquidGlassCapsule(
                 onClick = onToggleService,
                 modifier = Modifier.testTag("toggle_service_button"),
                 reduceAnimations = reduceAnimations,
-                tintColor = if (serviceRunning) CrystalAquaGlow else CrystalWhite,
+                glassOpacity = 0.18f,
+                tintColor = if (serviceRunning) PrismCyan else CrystalWhite,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(
                         imageVector = Icons.Default.BubbleChart,
                         contentDescription = null,
-                        tint = if (serviceRunning) DeepRefractionTeal else InkMuted,
+                        tint = if (serviceRunning) PrismCyan else CrystalWhite,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = if (serviceRunning) "Aktif" else if (canDrawOverlays) "Mulai" else "Izin",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkSlate
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                        ),
+                        color = CrystalWhite
                     )
                 }
             }
@@ -600,8 +669,8 @@ private fun StatusIndicatorBanner(
             .fillMaxWidth()
             .testTag("status_banner_card"),
         reduceAnimations = reduceAnimations,
-        shape = RoundedCornerShape(16.dp),
-        glassOpacity = 0.65f,
+        shape = RoundedCornerShape(20.dp),
+        glassOpacity = 0.18f,
         tintColor = if (permissions.coreReady) CrystalIceTint else AmberWarn.copy(alpha = 0.25f),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
     ) {
@@ -627,17 +696,21 @@ private fun StatusIndicatorBanner(
                     } else {
                         stringResource(R.string.status_needs_permission)
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                    ),
                     fontWeight = FontWeight.Medium,
-                    color = InkSlate,
+                    color = CrystalWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
                 text = if (permissions.coreReady) "Izin" else "Atur",
-                style = MaterialTheme.typography.labelMedium,
-                color = DeepRefractionTeal
+                style = MaterialTheme.typography.labelMedium.copy(
+                    shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                ),
+                color = PrismCyan
             )
         }
     }
@@ -657,7 +730,7 @@ private fun PermissionGuideRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(SkyMistTop)
+            .background(CrystalIceTint.copy(alpha = 0.58f))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -704,8 +777,8 @@ private fun PengaturanGlassCard(
 ) {
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        glassOpacity = 0.66f,
+        shape = RoundedCornerShape(22.dp),
+        glassOpacity = (state.preferences.glassOpacity + 0.08f).coerceAtMost(0.60f),
         tintColor = CrystalIceTint,
         reduceAnimations = state.preferences.reduceAnimations,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -714,7 +787,7 @@ private fun PengaturanGlassCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .liquidGlassPressClickable(
                         reduceAnimations = state.preferences.reduceAnimations,
                         pressedScale = 0.97f,
@@ -727,37 +800,61 @@ private fun PengaturanGlassCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = DeepRefractionTeal, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(19.dp))
                     Column {
-                        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleSmall, color = InkSlate)
-                        Text(stringResource(R.string.settings_subtitle), style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                            ),
+                            color = CrystalWhite
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_subtitle),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                            ),
+                            color = CrystalWhite.copy(alpha = 0.84f)
+                        )
                     }
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = "Buka pengaturan",
-                    tint = InkMuted
+                    tint = CrystalWhite
                 )
             }
 
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = CrystalWhite.copy(alpha = 0.55f))
+                    HorizontalDivider(color = CrystalWhite.copy(alpha = 0.35f))
 
-                    Text("Mini-App Mengambang", style = MaterialTheme.typography.labelMedium, color = DeepRefractionTeal)
+                    Text(
+                        text = "Mini-App Mengambang",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                        ),
+                        color = PrismCyan
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MiniAppType.entries) { miniApp ->
                             LiquidGlassCapsule(
                                 onClick = { onLaunchMiniApp(miniApp) },
                                 modifier = Modifier.testTag("mini_app_chip_${miniApp.name.lowercase()}"),
                                 reduceAnimations = state.preferences.reduceAnimations,
-                                glassOpacity = 0.68f,
+                                glassOpacity = 0.22f,
                                 tintColor = CrystalAquaGlow,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Icon(miniAppIcon(miniApp), contentDescription = miniApp.title, tint = DeepRefractionTeal, modifier = Modifier.size(15.dp))
-                                    Text(miniApp.title, style = MaterialTheme.typography.labelMedium, color = InkSlate)
+                                    Icon(miniAppIcon(miniApp), contentDescription = miniApp.title, tint = PrismCyan, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = miniApp.title,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                                        ),
+                                        color = CrystalWhite
+                                    )
                                 }
                             }
                         }
@@ -810,19 +907,29 @@ private fun PengaturanGlassCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Tune, contentDescription = null, tint = DeepRefractionTeal, modifier = Modifier.size(16.dp))
-                                Text("Transparansi Kaca", style = MaterialTheme.typography.bodyMedium, color = InkSlate)
+                                Icon(Icons.Default.Tune, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "Transparansi Kaca",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                                    ),
+                                    color = CrystalWhite
+                                )
                             }
-                            Text("${(state.preferences.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = DeepRefractionTeal)
+                            Text(
+                                text = "${(state.preferences.glassOpacity * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PrismCyan
+                            )
                         }
                         Slider(
                             value = state.preferences.glassOpacity,
                             onValueChange = onChangeGlassOpacity,
-                            valueRange = 0.22f..0.78f,
+                            valueRange = 0.08f..0.72f,
                             colors = SliderDefaults.colors(
-                                thumbColor = GlacierCyan,
-                                activeTrackColor = GlacierCyan,
-                                inactiveTrackColor = CrystalWhite.copy(alpha = 0.6f)
+                                thumbColor = CrystalWhite,
+                                activeTrackColor = PrismCyan,
+                                inactiveTrackColor = CrystalWhite.copy(alpha = 0.35f)
                             )
                         )
                     }
@@ -831,24 +938,31 @@ private fun PengaturanGlassCard(
                         onClick = onOpenPermissions,
                         modifier = Modifier.fillMaxWidth(),
                         reduceAnimations = state.preferences.reduceAnimations,
+                        glassOpacity = 0.20f,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text("Kelola Izin Overlay & Notifikasi", style = MaterialTheme.typography.labelMedium, color = DeepRefractionTeal)
+                        Text(
+                            text = "Kelola Izin Overlay & Notifikasi",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                            ),
+                            color = CrystalWhite
+                        )
                     }
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(CrystalWhite.copy(alpha = 0.60f))
+                            .background(Color(0x26000000))
                             .padding(10.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Batasan Multitasking Android", style = MaterialTheme.typography.titleSmall, color = DeepRefractionTeal)
+                            Text("Batasan Multitasking Android", style = MaterialTheme.typography.titleSmall, color = PrismCyan)
                             Text(
                                 text = "Membuka 2 game 3D berat sekaligus dibatasi GPU/RAM/anti-cheat OS. Padukan game utama dengan mini-app ringan (Catatan, Browser Web, Kalkulator, Balas Cepat) agar FPS tetap stabil.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
+                                color = CrystalWhite.copy(alpha = 0.86f)
                             )
                         }
                     }
@@ -872,8 +986,19 @@ private fun SettingToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = InkSlate)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = CrystalWhite
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = CrystalWhite.copy(alpha = 0.80f)
+            )
         }
         Switch(
             checked = checked,
@@ -882,8 +1007,8 @@ private fun SettingToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = GlacierCyan,
-                uncheckedThumbColor = InkMuted,
-                uncheckedTrackColor = CrystalWhite.copy(alpha = 0.7f)
+                uncheckedThumbColor = CrystalWhite.copy(alpha = 0.85f),
+                uncheckedTrackColor = Color(0x40FFFFFF)
             )
         )
     }
@@ -900,7 +1025,7 @@ private fun InstalledAppGridTile(
     Column(
         modifier = Modifier
             .widthIn(min = 72.dp, max = 96.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .liquidGlassPressClickable(
                 reduceAnimations = reduceAnimations,
                 pressedScale = 0.89f,
@@ -912,40 +1037,51 @@ private fun InstalledAppGridTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = app.label,
-                modifier = Modifier
-                    .size(54.dp)
-                    .shadow(4.dp, CircleShape)
-                    .clip(CircleShape)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .shadow(4.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(GlacierCyan, DeepRefractionTeal)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = app.label.take(2).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
+        LiquidGlassSurface(
+            modifier = Modifier.size(60.dp),
+            shape = CircleShape,
+            glassOpacity = 0.16f,
+            rimWidth = 1.2.dp,
+            elevation = 6.dp,
+            reduceAnimations = reduceAnimations,
+            enableTouchParticles = false,
+            contentPadding = PaddingValues(4.dp)
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(GlacierCyan.copy(alpha = 0.72f), DeepRefractionTeal.copy(alpha = 0.85f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = app.label.take(2).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                }
             }
         }
         Text(
             text = app.label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = InkSlate,
+            style = MaterialTheme.typography.bodySmall.copy(
+                shadow = Shadow(Color(0xCC040D07), Offset(0f, 1.5f), 5f)
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = CrystalWhite,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center

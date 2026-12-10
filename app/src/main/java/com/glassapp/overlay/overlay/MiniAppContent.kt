@@ -197,7 +197,7 @@ private fun AppPortalMiniApp(
         LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            glassOpacity = 0.60f,
+            glassOpacity = 0.30f,
             elevation = 0.dp,
             reduceAnimations = reduceAnimations,
             contentPadding = PaddingValues(12.dp)
@@ -355,7 +355,7 @@ private fun QuickNotesMiniApp(
                     }
                 },
             shape = RoundedCornerShape(16.dp),
-            glassOpacity = 0.55f,
+            glassOpacity = 0.32f,
             elevation = 0.dp,
             reduceAnimations = reduceAnimations,
             contentPadding = PaddingValues(12.dp)
@@ -620,7 +620,7 @@ private fun CalculatorMiniApp(reduceAnimations: Boolean) {
         LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            glassOpacity = 0.60f,
+            glassOpacity = 0.32f,
             elevation = 0.dp,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
@@ -732,7 +732,7 @@ private fun StopwatchMiniApp(reduceAnimations: Boolean) {
         LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            glassOpacity = 0.58f,
+            glassOpacity = 0.32f,
             elevation = 0.dp,
             contentPadding = PaddingValues(vertical = 14.dp, horizontal = 12.dp)
         ) {

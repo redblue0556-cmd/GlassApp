@@ -193,23 +193,33 @@ private fun DrawScope.drawStarSparkle(center: Offset, radius: Float, color: Colo
 }
 
 private fun DrawScope.drawLiquidBubble(center: Offset, radius: Float, color: Color, alpha: Float) {
-    // Translucent liquid bubble fill
+    // Ultra-clear crystal bubble interior
     drawCircle(
-        color = color.copy(alpha = alpha * 0.28f),
+        color = color.copy(alpha = alpha * 0.16f),
         radius = radius,
         center = center
     )
-    // Crisp iridescent bubble rim
+    // Prismatic chromatic bubble rim
     drawCircle(
-        color = CrystalWhite.copy(alpha = alpha * 0.88f),
+        brush = Brush.sweepGradient(
+            colors = listOf(
+                CrystalWhite.copy(alpha = alpha * 0.92f),
+                PrismCyan.copy(alpha = alpha * 0.72f),
+                PrismViolet.copy(alpha = alpha * 0.65f),
+                PrismRed.copy(alpha = alpha * 0.68f),
+                PrismAmber.copy(alpha = alpha * 0.72f),
+                CrystalWhite.copy(alpha = alpha * 0.92f)
+            ),
+            center = center
+        ),
         radius = radius,
         center = center,
-        style = Stroke(width = (radius * 0.22f).coerceIn(1.0f, 2.2f))
+        style = Stroke(width = (radius * 0.24f).coerceIn(1.1f, 2.4f))
     )
     // Specular glossy highlight dot inside top-left of bubble
     drawCircle(
-        color = CrystalWhite.copy(alpha = alpha * 0.95f),
-        radius = (radius * 0.30f).coerceAtLeast(0.8f),
+        color = CrystalWhite.copy(alpha = alpha * 0.96f),
+        radius = (radius * 0.28f).coerceAtLeast(0.8f),
         center = Offset(center.x - radius * 0.32f, center.y - radius * 0.32f)
     )
 }
@@ -222,17 +232,26 @@ fun DrawScope.drawLiquidParticles(state: LiquidParticleState) {
         if (progress < 1f) {
             val easeOut = 1f - (1f - progress) * (1f - progress)
             val radius = (ring.maxRadius * easeOut).coerceAtLeast(2f)
-            val alpha = ((1f - easeOut) * 0.65f).coerceIn(0f, 1f)
+            val alpha = ((1f - easeOut) * 0.70f).coerceIn(0f, 1f)
             drawCircle(
-                color = ring.color.copy(alpha = alpha * 0.22f),
+                color = ring.color.copy(alpha = alpha * 0.16f),
                 radius = radius,
                 center = Offset(ring.centerX, ring.centerY)
             )
             drawCircle(
-                color = CrystalWhite.copy(alpha = alpha),
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        CrystalWhite.copy(alpha = alpha),
+                        PrismCyan.copy(alpha = alpha * 0.8f),
+                        PrismRed.copy(alpha = alpha * 0.7f),
+                        PrismAmber.copy(alpha = alpha * 0.8f),
+                        CrystalWhite.copy(alpha = alpha)
+                    ),
+                    center = Offset(ring.centerX, ring.centerY)
+                ),
                 radius = radius,
                 center = Offset(ring.centerX, ring.centerY),
-                style = Stroke(width = (3.5f * (1f - progress)).coerceAtLeast(1.0f))
+                style = Stroke(width = (3.4f * (1f - progress)).coerceAtLeast(1.0f))
             )
         }
     }
@@ -386,7 +405,7 @@ fun Modifier.liquidGlassPressClickable(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             CrystalWhite.copy(alpha = alpha),
-                            CrystalAquaGlow.copy(alpha = alpha * 0.55f),
+                            PrismCyan.copy(alpha = alpha * 0.48f),
                             Color.Transparent
                         ),
                         center = center,
@@ -403,18 +422,18 @@ fun Modifier.liquidGlassPressClickable(
 }
 
 /**
- * Crystal Daylight Clear Liquid Glass surface:
- * - Clear water-like translucent layers keeping underlying wallpaper/apps readable
- * - Specular Fresnel rim highlight, diagonal water refraction sheen, and caustic edge glow
- * - Emits water-droplet & star sparkle particles on touch/drag unless reduceAnimations is active
+ * Ultra-clear ("bening") Crystal Liquid Glass surface with:
+ * - True see-through optical lens center + subtle curved meniscus shading
+ * - Prismatic RGB chromatic aberration rim fringes (red/amber -> cyan/violet) along curved edges
+ * - Crisp Fresnel specular highlights & Liquid Plus touch particles
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(26.dp),
-    glassOpacity: Float = 0.38f,
+    glassOpacity: Float = 0.16f,
     tintColor: Color = CrystalIceTint,
-    rimWidth: Dp = 1.25.dp,
+    rimWidth: Dp = 1.35.dp,
     elevation: Dp = 10.dp,
     highlightBias: Offset = Offset(0f, 0f),
     reduceAnimations: Boolean = false,
@@ -422,14 +441,14 @@ fun LiquidGlassSurface(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    val safeOpacity = glassOpacity.coerceIn(0.14f, 0.86f)
+    val safeOpacity = glassOpacity.coerceIn(0.06f, 0.72f)
     val fillBrush = remember(safeOpacity, tintColor) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             colors = listOf(
-                CrystalWhite.copy(alpha = (safeOpacity + 0.16f).coerceAtMost(0.90f)),
-                tintColor.copy(alpha = safeOpacity * 0.58f),
-                CrystalAquaGlow.copy(alpha = safeOpacity * 0.28f),
-                CrystalWhite.copy(alpha = safeOpacity * 0.46f)
+                CrystalWhite.copy(alpha = (safeOpacity * 0.90f + 0.08f).coerceAtMost(0.68f)),
+                tintColor.copy(alpha = safeOpacity * 0.34f),
+                CrystalWhite.copy(alpha = safeOpacity * 0.20f),
+                CrystalWhite.copy(alpha = (safeOpacity * 0.65f + 0.06f).coerceAtMost(0.56f))
             )
         )
     }
@@ -438,11 +457,13 @@ fun LiquidGlassSurface(
         Brush.linearGradient(
             colors = listOf(
                 CrystalWhite.copy(alpha = 0.96f),
-                CrystalAquaGlow.copy(alpha = 0.65f),
-                CrystalWhite.copy(alpha = 0.82f)
+                PrismCyan.copy(alpha = 0.62f),
+                PrismAmber.copy(alpha = 0.42f),
+                PrismRed.copy(alpha = 0.46f),
+                CrystalWhite.copy(alpha = 0.88f)
             ),
             start = Offset(highlightBias.x, highlightBias.y),
-            end = Offset(480f + highlightBias.x, 480f + highlightBias.y)
+            end = Offset(520f + highlightBias.x, 420f + highlightBias.y)
         )
     }
 
@@ -463,39 +484,67 @@ fun LiquidGlassSurface(
             .clip(shape)
             .background(fillBrush)
             .drawBehind {
-                // Clear water top surface reflection sheen
+                val edgeBand = size.minDimension.coerceAtLeast(24f) * 0.24f
+                // Left chromatic dispersion fringe (Red -> Amber -> Cyan)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            PrismRed.copy(alpha = 0.24f),
+                            PrismAmber.copy(alpha = 0.16f),
+                            PrismCyan.copy(alpha = 0.10f),
+                            Color.Transparent
+                        ),
+                        startX = 0f,
+                        endX = edgeBand
+                    )
+                )
+                // Right chromatic dispersion fringe (Violet -> Blue -> Cyan)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            PrismCyan.copy(alpha = 0.12f),
+                            PrismBlue.copy(alpha = 0.18f),
+                            PrismViolet.copy(alpha = 0.22f)
+                        ),
+                        startX = (size.width - edgeBand).coerceAtLeast(0f),
+                        endX = size.width
+                    )
+                )
+                // Top optical meniscus specular highlight
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            CrystalWhite.copy(alpha = 0.52f),
-                            CrystalWhite.copy(alpha = 0.12f),
+                            CrystalWhite.copy(alpha = 0.56f),
+                            CrystalWhite.copy(alpha = 0.14f),
                             Color.Transparent
                         ),
                         startY = 0f,
-                        endY = size.height * 0.45f
+                        endY = size.height * 0.28f
                     )
                 )
-                // Diagonal liquid glass refraction band
+                // Subtle diagonal prism sheen across glass body
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             Color.Transparent,
-                            CrystalWhite.copy(alpha = 0.16f),
-                            CrystalAquaGlow.copy(alpha = 0.10f),
+                            CrystalWhite.copy(alpha = 0.14f),
+                            PrismCyan.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
                         start = Offset(0f, 0f),
                         end = Offset(size.width, size.height)
                     )
                 )
-                // Soft bottom water caustic refraction rim
+                // Bottom inner meniscus caustic reflection
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            CrystalAquaGlow.copy(alpha = 0.18f)
+                            PrismAmber.copy(alpha = 0.08f),
+                            CrystalWhite.copy(alpha = 0.26f)
                         ),
-                        startY = size.height * 0.68f,
+                        startY = (size.height * 0.74f).coerceAtLeast(0f),
                         endY = size.height
                     )
                 )
@@ -516,7 +565,7 @@ fun LiquidGlassCapsule(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     reduceAnimations: Boolean = false,
-    glassOpacity: Float = 0.46f,
+    glassOpacity: Float = 0.20f,
     tintColor: Color = CrystalIceTint,
     shape: Shape = CircleShape,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -593,8 +642,8 @@ fun LiquidGlassCapsule(
         shape = shape,
         glassOpacity = glassOpacity,
         tintColor = tintColor,
-        elevation = if (isPressed) 4.dp else 8.dp,
-        highlightBias = if (isPressed) Offset(44f, 32f) else Offset.Zero,
+        elevation = if (isPressed) 4.dp else 10.dp,
+        highlightBias = if (isPressed) Offset(48f, 32f) else Offset.Zero,
         reduceAnimations = reduceAnimations,
         enableTouchParticles = false,
         contentPadding = contentPadding
@@ -605,13 +654,13 @@ fun LiquidGlassCapsule(
                 if (!reduceAnimations && rippleProgress.value > 0f && rippleProgress.value < 1f) {
                     val maxRadius = size.maxDimension * 0.95f
                     val radius = maxRadius * rippleProgress.value
-                    val alpha = (1f - rippleProgress.value) * 0.40f
+                    val alpha = (1f - rippleProgress.value) * 0.42f
                     val center = if (touchPoint == Offset.Zero) center else touchPoint
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
                                 CrystalWhite.copy(alpha = alpha),
-                                CrystalAquaGlow.copy(alpha = alpha * 0.55f),
+                                PrismCyan.copy(alpha = alpha * 0.55f),
                                 Color.Transparent
                             ),
                             center = center,
@@ -647,7 +696,7 @@ fun LiquidGlassIconButton(
         onClick = onClick,
         modifier = modifier.size(sizeDp),
         reduceAnimations = reduceAnimations,
-        glassOpacity = 0.52f,
+        glassOpacity = 0.24f,
         tintColor = tintColor,
         shape = CircleShape,
         contentPadding = PaddingValues(0.dp),
@@ -656,3 +705,4 @@ fun LiquidGlassIconButton(
 }
 
 fun supportsHardwareWindowBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
