@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -103,9 +105,11 @@ fun FloatingMiniAppRouter(
     activeWindowCount: Int,
     chatBubbles: List<ChatBubbleMessage>,
     reduceAnimations: Boolean,
+    supportsFreeformOs: Boolean = false,
     onSaveQuickNote: (String) -> Unit,
     onRequestTextFocus: (Boolean) -> Unit,
     onLaunchNativeApp: (packageName: String, splitAdjacent: Boolean) -> Unit,
+    onOpenDeveloperMultiWindow: () -> Unit = {},
     onCloseWindow: () -> Unit
 ) {
     when (kind) {
@@ -143,8 +147,10 @@ fun FloatingMiniAppRouter(
             packageName = kind.packageName,
             suggestedWebUrl = kind.suggestedWebUrl,
             reduceAnimations = reduceAnimations,
+            supportsFreeformOs = supportsFreeformOs,
             onRequestTextFocus = onRequestTextFocus,
-            onLaunchNativeApp = onLaunchNativeApp
+            onLaunchNativeApp = onLaunchNativeApp,
+            onOpenDeveloperMultiWindow = onOpenDeveloperMultiWindow
         )
         is WindowContentKind.QuickReply -> Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             QuickReplyMiniApp(
@@ -164,11 +170,14 @@ private fun AppPortalMiniApp(
     packageName: String,
     suggestedWebUrl: String?,
     reduceAnimations: Boolean,
+    supportsFreeformOs: Boolean,
     onRequestTextFocus: (Boolean) -> Unit,
-    onLaunchNativeApp: (packageName: String, splitAdjacent: Boolean) -> Unit
+    onLaunchNativeApp: (packageName: String, splitAdjacent: Boolean) -> Unit,
+    onOpenDeveloperMultiWindow: () -> Unit
 ) {
     val context = LocalContext.current
     var embeddedWebMode by remember(packageName) { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
     val appIconBitmap = remember(packageName) {
         runCatching {
             context.packageManager.getApplicationIcon(packageName).toImageBitmapOrNull()
@@ -177,7 +186,7 @@ private fun AppPortalMiniApp(
 
     if (embeddedWebMode) {
         val targetUrl = suggestedWebUrl
-            ?: "https://www.google.com/search?q=${Uri.encode("$appLabel web")}"
+            ?: "https://www.google.com/search?q=${Uri.encode("$appLabel web app")}"
         WebBrowserMiniApp(
             initialUrl = targetUrl,
             showAddressBar = true,
@@ -190,17 +199,18 @@ private fun AppPortalMiniApp(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .verticalScroll(scrollState)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            glassOpacity = 0.30f,
+            shape = RoundedCornerShape(16.dp),
+            glassOpacity = 0.28f,
             elevation = 0.dp,
             reduceAnimations = reduceAnimations,
-            contentPadding = PaddingValues(12.dp)
+            contentPadding = PaddingValues(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -212,8 +222,8 @@ private fun AppPortalMiniApp(
                         bitmap = appIconBitmap,
                         contentDescription = appLabel,
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -241,7 +251,7 @@ private fun AppPortalMiniApp(
             modifier = Modifier.fillMaxWidth(),
             reduceAnimations = reduceAnimations,
             tintColor = CrystalAquaGlow,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -251,12 +261,14 @@ private fun AppPortalMiniApp(
                     Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = "Buka Freeform OS",
                     tint = DeepRefractionTeal,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Luncurkan Freeform OS",
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkSlate
+                    color = InkSlate,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -266,7 +278,7 @@ private fun AppPortalMiniApp(
             modifier = Modifier.fillMaxWidth(),
             reduceAnimations = reduceAnimations,
             tintColor = CrystalWhite,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -276,12 +288,14 @@ private fun AppPortalMiniApp(
                     Icons.Default.Splitscreen,
                     contentDescription = "Buka Berdampingan",
                     tint = DeepRefractionTeal,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Buka Berdampingan (Split)",
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkSlate
+                    color = InkSlate,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -291,7 +305,7 @@ private fun AppPortalMiniApp(
             modifier = Modifier.fillMaxWidth(),
             reduceAnimations = reduceAnimations,
             tintColor = CrystalAquaGlow.copy(alpha = 0.72f),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -301,22 +315,50 @@ private fun AppPortalMiniApp(
                     Icons.Default.Language,
                     contentDescription = "Mode Web Mengambang",
                     tint = DeepRefractionTeal,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Buka Versi Web di Jendela Ini",
                     style = MaterialTheme.typography.labelLarge,
-                    color = InkSlate
+                    color = InkSlate,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (!supportsFreeformOs) {
+            LiquidGlassCapsule(
+                onClick = onOpenDeveloperMultiWindow,
+                modifier = Modifier.fillMaxWidth(),
+                reduceAnimations = reduceAnimations,
+                glassOpacity = 0.24f,
+                tintColor = CrystalWhite,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = "Aktifkan Multi-Jendela di Opsi Pengembang",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 11.sp,
+                    color = DeepRefractionTeal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         Text(
-            text = "Jendela kaca tetap mengambang di atas layar saat Anda memakai $appLabel.",
+            text = if (supportsFreeformOs) {
+                "Freeform OS aktif. Anda dapat membuka beberapa jendela/aplikasi secara bersamaan."
+            } else {
+                "Aktifkan \"Jendela bentuk bebas\" & \"Paksa aktivitas dapat diubah ukurannya\" di Opsi Pengembang untuk multi-game/app native."
+            },
             style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
             color = InkMuted,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
         )
     }
 }

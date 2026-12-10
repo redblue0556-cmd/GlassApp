@@ -250,27 +250,48 @@ fun GlassCompanionScreen(
                         )
                     }
 
-                    // 3. Compact Collapsible Pengaturan Card (with mini-app launchers inside!)
+                    // 3. Compact Collapsible Pengaturan Card (with mini-app launchers & multi-window controls)
                     item(key = "settings_card") {
-                        PengaturanGlassCard(
+                        PengaturanHeaderGlassCard(
                             expanded = settingsExpanded,
-                            state = state,
-                            onToggleExpanded = { settingsExpanded = !settingsExpanded },
-                            onToggleLauncherBubble = {
-                                if (it && !state.permissions.canDrawOverlays) {
-                                    showPermissionsSheet = true
-                                } else {
-                                    viewModel.setLauncherBubbleEnabled(it)
-                                }
-                            },
-                            onToggleChatBubbles = { viewModel.setChatBubblesEnabled(it) },
-                            onToggleSidebarSide = { viewModel.setSidebarOnLeft(it) },
-                            onToggleWindowBlur = { viewModel.setEnableWindowBlur(it) },
-                            onToggleReduceAnimations = { viewModel.setReduceAnimations(it) },
-                            onChangeGlassOpacity = { viewModel.setGlassOpacity(it) },
-                            onLaunchMiniApp = { viewModel.launchMiniApp(it) },
-                            onOpenPermissions = { showPermissionsSheet = true }
+                            reduceAnimations = state.preferences.reduceAnimations,
+                            glassOpacity = state.preferences.glassOpacity,
+                            onToggleExpanded = { settingsExpanded = !settingsExpanded }
                         )
+                    }
+
+                    if (settingsExpanded) {
+                        item(key = "settings_mini_apps") {
+                            PengaturanMiniAppsCard(
+                                state = state,
+                                onLaunchMiniApp = { viewModel.launchMiniApp(it) }
+                            )
+                        }
+                        item(key = "settings_toggles_core") {
+                            PengaturanCoreTogglesCard(
+                                state = state,
+                                onToggleLauncherBubble = {
+                                    if (it && !state.permissions.canDrawOverlays) {
+                                        showPermissionsSheet = true
+                                    } else {
+                                        viewModel.setLauncherBubbleEnabled(it)
+                                    }
+                                },
+                                onToggleSidebarSide = { viewModel.setSidebarOnLeft(it) },
+                                onTogglePreferFreeform = { viewModel.setPreferNativeFreeform(it) },
+                                onToggleChatBubbles = { viewModel.setChatBubblesEnabled(it) }
+                            )
+                        }
+                        item(key = "settings_toggles_visual") {
+                            PengaturanVisualAndSystemCard(
+                                state = state,
+                                onToggleWindowBlur = { viewModel.setEnableWindowBlur(it) },
+                                onToggleReduceAnimations = { viewModel.setReduceAnimations(it) },
+                                onChangeGlassOpacity = { viewModel.setGlassOpacity(it) },
+                                onOpenPermissions = { showPermissionsSheet = true },
+                                onOpenDeveloperMultiWindow = { viewModel.openDeveloperMultiWindowSettings() }
+                            )
+                        }
                     }
 
                     // 4. Clear Prismatic Search Pill ("Cari aplikasi...")
@@ -762,210 +783,282 @@ private fun PermissionGuideRow(
 }
 
 @Composable
-private fun PengaturanGlassCard(
+private fun PengaturanHeaderGlassCard(
     expanded: Boolean,
-    state: CompanionUiState,
-    onToggleExpanded: () -> Unit,
-    onToggleLauncherBubble: (Boolean) -> Unit,
-    onToggleChatBubbles: (Boolean) -> Unit,
-    onToggleSidebarSide: (Boolean) -> Unit,
-    onToggleWindowBlur: (Boolean) -> Unit,
-    onToggleReduceAnimations: (Boolean) -> Unit,
-    onChangeGlassOpacity: (Float) -> Unit,
-    onLaunchMiniApp: (MiniAppType) -> Unit,
-    onOpenPermissions: () -> Unit
+    reduceAnimations: Boolean,
+    glassOpacity: Float,
+    onToggleExpanded: () -> Unit
 ) {
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
+        glassOpacity = (glassOpacity + 0.08f).coerceAtMost(0.60f),
+        tintColor = CrystalIceTint,
+        reduceAnimations = reduceAnimations,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .liquidGlassPressClickable(
+                    reduceAnimations = reduceAnimations,
+                    pressedScale = 0.97f,
+                    burstCount = 8,
+                    onClick = onToggleExpanded
+                )
+                .testTag("toggle_settings_card")
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(19.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                        ),
+                        color = CrystalWhite
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_subtitle),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                        ),
+                        color = CrystalWhite.copy(alpha = 0.84f)
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = "Buka pengaturan",
+                tint = CrystalWhite
+            )
+        }
+    }
+}
+
+@Composable
+private fun PengaturanMiniAppsCard(
+    state: CompanionUiState,
+    onLaunchMiniApp: (MiniAppType) -> Unit
+) {
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         glassOpacity = (state.preferences.glassOpacity + 0.08f).coerceAtMost(0.60f),
         tintColor = CrystalIceTint,
         reduceAnimations = state.preferences.reduceAnimations,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .liquidGlassPressClickable(
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Mini-App Mengambang",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
+                ),
+                color = PrismCyan
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(MiniAppType.entries) { miniApp ->
+                    LiquidGlassCapsule(
+                        onClick = { onLaunchMiniApp(miniApp) },
+                        modifier = Modifier.testTag("mini_app_chip_${miniApp.name.lowercase()}"),
                         reduceAnimations = state.preferences.reduceAnimations,
-                        pressedScale = 0.97f,
-                        burstCount = 8,
-                        onClick = onToggleExpanded
-                    )
-                    .testTag("toggle_settings_card")
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(19.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.settings_title),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
-                            ),
-                            color = CrystalWhite
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_subtitle),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
-                            ),
-                            color = CrystalWhite.copy(alpha = 0.84f)
-                        )
+                        glassOpacity = 0.22f,
+                        tintColor = CrystalAquaGlow,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(miniAppIcon(miniApp), contentDescription = miniApp.title, tint = PrismCyan, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = miniApp.title,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                                ),
+                                color = CrystalWhite
+                            )
+                        }
                     }
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = "Buka pengaturan",
-                    tint = CrystalWhite
-                )
             }
+        }
+    }
+}
 
-            AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = CrystalWhite.copy(alpha = 0.35f))
+@Composable
+private fun PengaturanCoreTogglesCard(
+    state: CompanionUiState,
+    onToggleLauncherBubble: (Boolean) -> Unit,
+    onToggleSidebarSide: (Boolean) -> Unit,
+    onTogglePreferFreeform: (Boolean) -> Unit,
+    onToggleChatBubbles: (Boolean) -> Unit
+) {
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        glassOpacity = (state.preferences.glassOpacity + 0.08f).coerceAtMost(0.60f),
+        tintColor = CrystalIceTint,
+        reduceAnimations = state.preferences.reduceAnimations,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingToggleRow(
+                title = "Garis Bilah Sisi Kaca",
+                subtitle = "Tampilkan garis kaca bening di sisi layar (tarik/ketuk untuk daftar aplikasi)",
+                checked = state.preferences.launcherBubbleEnabled,
+                testTag = "toggle_launcher_bubble",
+                onCheckedChange = onToggleLauncherBubble
+            )
 
-                    Text(
-                        text = "Mini-App Mengambang",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 4f)
-                        ),
-                        color = PrismCyan
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(MiniAppType.entries) { miniApp ->
-                            LiquidGlassCapsule(
-                                onClick = { onLaunchMiniApp(miniApp) },
-                                modifier = Modifier.testTag("mini_app_chip_${miniApp.name.lowercase()}"),
-                                reduceAnimations = state.preferences.reduceAnimations,
-                                glassOpacity = 0.22f,
-                                tintColor = CrystalAquaGlow,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Icon(miniAppIcon(miniApp), contentDescription = miniApp.title, tint = PrismCyan, modifier = Modifier.size(15.dp))
-                                    Text(
-                                        text = miniApp.title,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
-                                        ),
-                                        color = CrystalWhite
-                                    )
-                                }
-                            }
-                        }
-                    }
+            SettingToggleRow(
+                title = "Letakkan Garis di Sisi Kiri",
+                subtitle = "Nonaktif = sisi kanan layar (bisa juga digeser langsung)",
+                checked = state.preferences.sidebarOnLeft,
+                testTag = "toggle_sidebar_left",
+                onCheckedChange = onToggleSidebarSide
+            )
 
-                    SettingToggleRow(
-                        title = "Garis Bilah Sisi Kaca",
-                        subtitle = "Tampilkan garis kaca bening di sisi layar (tarik/ketuk untuk daftar aplikasi)",
-                        checked = state.preferences.launcherBubbleEnabled,
-                        testTag = "toggle_launcher_bubble",
-                        onCheckedChange = onToggleLauncherBubble
-                    )
+            SettingToggleRow(
+                title = "Mode Freeform Langsung (Multi-App)",
+                subtitle = "Paksa semua aplikasi/game langsung mengambang di mode Freeform OS berjejer",
+                checked = state.preferences.preferNativeFreeform,
+                testTag = "toggle_prefer_freeform",
+                onCheckedChange = onTogglePreferFreeform
+            )
 
-                    SettingToggleRow(
-                        title = "Letakkan Garis di Sisi Kiri",
-                        subtitle = "Nonaktif = sisi kanan layar (bisa juga digeser langsung)",
-                        checked = state.preferences.sidebarOnLeft,
-                        testTag = "toggle_sidebar_left",
-                        onCheckedChange = onToggleSidebarSide
-                    )
+            SettingToggleRow(
+                title = "Kartu Pesan & Balas Cepat",
+                subtitle = "Tampilkan gelembung notifikasi chat dengan badge belum dibaca",
+                checked = state.preferences.chatBubblesEnabled,
+                testTag = "toggle_chat_bubbles",
+                onCheckedChange = onToggleChatBubbles
+            )
+        }
+    }
+}
 
-                    SettingToggleRow(
-                        title = "Kartu Pesan & Balas Cepat",
-                        subtitle = "Tampilkan gelembung notifikasi chat dengan badge belum dibaca",
-                        checked = state.preferences.chatBubblesEnabled,
-                        testTag = "toggle_chat_bubbles",
-                        onCheckedChange = onToggleChatBubbles
-                    )
+@Composable
+private fun PengaturanVisualAndSystemCard(
+    state: CompanionUiState,
+    onToggleWindowBlur: (Boolean) -> Unit,
+    onToggleReduceAnimations: (Boolean) -> Unit,
+    onChangeGlassOpacity: (Float) -> Unit,
+    onOpenPermissions: () -> Unit,
+    onOpenDeveloperMultiWindow: () -> Unit
+) {
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        glassOpacity = (state.preferences.glassOpacity + 0.08f).coerceAtMost(0.60f),
+        tintColor = CrystalIceTint,
+        reduceAnimations = state.preferences.reduceAnimations,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingToggleRow(
+                title = "Blur Kaca Real-Time (Android 12+)",
+                subtitle = if (supportsHardwareWindowBlur()) "Gunakan efek blur belakang jendela" else "Otomatis memakai fallback gradien ringan",
+                checked = state.preferences.enableWindowBlur,
+                testTag = "toggle_window_blur",
+                onCheckedChange = onToggleWindowBlur
+            )
 
-                    SettingToggleRow(
-                        title = "Blur Kaca Real-Time (Android 12+)",
-                        subtitle = if (supportsHardwareWindowBlur()) "Gunakan efek blur belakang jendela" else "Otomatis memakai fallback gradien ringan",
-                        checked = state.preferences.enableWindowBlur,
-                        testTag = "toggle_window_blur",
-                        onCheckedChange = onToggleWindowBlur
-                    )
+            SettingToggleRow(
+                title = "Kurangi Animasi & Partikel",
+                subtitle = "Sederhanakan efek pegas & kilau bintang untuk hemat RAM",
+                checked = state.preferences.reduceAnimations,
+                testTag = "toggle_reduce_animations",
+                onCheckedChange = onToggleReduceAnimations
+            )
 
-                    SettingToggleRow(
-                        title = "Kurangi Animasi & Partikel",
-                        subtitle = "Sederhanakan efek pegas & kilau bintang untuk hemat RAM",
-                        checked = state.preferences.reduceAnimations,
-                        testTag = "toggle_reduce_animations",
-                        onCheckedChange = onToggleReduceAnimations
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Tune, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = "Transparansi Kaca",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
-                                    ),
-                                    color = CrystalWhite
-                                )
-                            }
-                            Text(
-                                text = "${(state.preferences.glassOpacity * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PrismCyan
-                            )
-                        }
-                        Slider(
-                            value = state.preferences.glassOpacity,
-                            onValueChange = onChangeGlassOpacity,
-                            valueRange = 0.08f..0.72f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = CrystalWhite,
-                                activeTrackColor = PrismCyan,
-                                inactiveTrackColor = CrystalWhite.copy(alpha = 0.35f)
-                            )
-                        )
-                    }
-
-                    LiquidGlassCapsule(
-                        onClick = onOpenPermissions,
-                        modifier = Modifier.fillMaxWidth(),
-                        reduceAnimations = state.preferences.reduceAnimations,
-                        glassOpacity = 0.20f,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = PrismCyan, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Kelola Izin Overlay & Notifikasi",
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            text = "Transparansi Kaca",
+                            style = MaterialTheme.typography.bodyMedium.copy(
                                 shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
                             ),
                             color = CrystalWhite
                         )
                     }
+                    Text(
+                        text = "${(state.preferences.glassOpacity * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PrismCyan
+                    )
+                }
+                Slider(
+                    value = state.preferences.glassOpacity,
+                    onValueChange = onChangeGlassOpacity,
+                    valueRange = 0.08f..0.72f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = CrystalWhite,
+                        activeTrackColor = PrismCyan,
+                        inactiveTrackColor = CrystalWhite.copy(alpha = 0.35f)
+                    )
+                )
+            }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0x26000000))
-                            .padding(10.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Batasan Multitasking Android", style = MaterialTheme.typography.titleSmall, color = PrismCyan)
-                            Text(
-                                text = "Membuka 2 game 3D berat sekaligus dibatasi GPU/RAM/anti-cheat OS. Padukan game utama dengan mini-app ringan (Catatan, Browser Web, Kalkulator, Balas Cepat) agar FPS tetap stabil.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CrystalWhite.copy(alpha = 0.86f)
-                            )
-                        }
-                    }
+            LiquidGlassCapsule(
+                onClick = onOpenPermissions,
+                modifier = Modifier.fillMaxWidth(),
+                reduceAnimations = state.preferences.reduceAnimations,
+                glassOpacity = 0.20f,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Kelola Izin Overlay & Notifikasi",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                    ),
+                    color = CrystalWhite
+                )
+            }
+
+            LiquidGlassCapsule(
+                onClick = onOpenDeveloperMultiWindow,
+                modifier = Modifier.fillMaxWidth(),
+                reduceAnimations = state.preferences.reduceAnimations,
+                glassOpacity = 0.20f,
+                tintColor = CrystalAquaGlow,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (state.supportsFreeform) {
+                        "Multi-Jendela Freeform OS: Aktif"
+                    } else {
+                        "Aktifkan Multi-Jendela di Opsi Pengembang"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        shadow = Shadow(Color(0x8806120B), Offset(0f, 1f), 3f)
+                    ),
+                    color = CrystalWhite
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0x26000000))
+                    .padding(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tips Multi-Game & 3 Jendela Sekaligus", style = MaterialTheme.typography.titleSmall, color = PrismCyan)
+                    Text(
+                        text = "Untuk membuka 2+ game atau aplikasi native bersamaan di jendela Freeform, aktifkan \"Paksa aktivitas agar dapat diubah ukurannya\" & \"Aktifkan jendela bentuk bebas\" di Opsi Pengembang. Anda juga bisa langsung memakai 3+ jendela Kaca/Web & Mini-App bersamaan di atas game.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CrystalWhite.copy(alpha = 0.86f)
+                    )
                 }
             }
         }

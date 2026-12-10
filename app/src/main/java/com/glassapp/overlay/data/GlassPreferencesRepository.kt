@@ -21,6 +21,7 @@ class GlassPreferencesRepository(private val context: Context) {
         val REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations")
         val ENABLE_WINDOW_BLUR = booleanPreferencesKey("enable_window_blur")
         val SIDEBAR_ON_LEFT = booleanPreferencesKey("sidebar_on_left")
+        val PREFER_NATIVE_FREEFORM = booleanPreferencesKey("prefer_native_freeform")
         val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
         val SAVED_QUICK_NOTE = stringPreferencesKey("saved_quick_note")
         val RECENT_PACKAGES = stringPreferencesKey("recent_packages_csv")
@@ -33,6 +34,7 @@ class GlassPreferencesRepository(private val context: Context) {
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             enableWindowBlur = prefs[Keys.ENABLE_WINDOW_BLUR] ?: true,
             sidebarOnLeft = prefs[Keys.SIDEBAR_ON_LEFT] ?: false,
+            preferNativeFreeform = prefs[Keys.PREFER_NATIVE_FREEFORM] ?: false,
             glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.18f,
             savedQuickNote = prefs[Keys.SAVED_QUICK_NOTE] ?: "",
             recentPackages = prefs[Keys.RECENT_PACKAGES]
@@ -60,6 +62,10 @@ class GlassPreferencesRepository(private val context: Context) {
 
     suspend fun setSidebarOnLeft(onLeft: Boolean) {
         context.glassDataStore.edit { it[Keys.SIDEBAR_ON_LEFT] = onLeft }
+    }
+
+    suspend fun setPreferNativeFreeform(prefer: Boolean) {
+        context.glassDataStore.edit { it[Keys.PREFER_NATIVE_FREEFORM] = prefer }
     }
 
     suspend fun setGlassOpacity(opacity: Float) {

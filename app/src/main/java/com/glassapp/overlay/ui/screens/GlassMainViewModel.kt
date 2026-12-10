@@ -155,6 +155,17 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { prefsRepo.setSidebarOnLeft(onLeft) }
     }
 
+    fun setPreferNativeFreeform(prefer: Boolean) {
+        viewModelScope.launch { prefsRepo.setPreferNativeFreeform(prefer) }
+    }
+
+    fun openDeveloperMultiWindowSettings() {
+        val opened = appsRepo.openDeveloperMultiWindowSettings()
+        if (!opened) {
+            _toastMessages.tryEmit("Buka Setelan > Tentang Ponsel > ketuk Nomor Build 7x untuk mengaktifkan Opsi Pengembang.")
+        }
+    }
+
     fun setGlassOpacity(opacity: Float) {
         viewModelScope.launch { prefsRepo.setGlassOpacity(opacity) }
     }
@@ -175,6 +186,8 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         val app = getApplication<Application>()
         viewModelScope.launch { prefsRepo.recordRecentPackage(appInfo.packageName) }
+        val slotIndex = FloatingOverlayService.activeController?.windows?.value?.size ?: 0
+        val forceFreeform = uiState.value.preferences.preferNativeFreeform
 
         if (preferWebCompanion && _permissions.value.canDrawOverlays) {
             val url = appsRepo.resolveUniversalWebUrl(appInfo.label, appInfo.packageName)
@@ -186,7 +199,7 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
             if (_permissions.value.canDrawOverlays && !FloatingOverlayService.isRunning.value) {
                 FloatingOverlayService.startOrb(app)
             }
-            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName, forceSplitAdjacent = true)) {
+            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName, forceSplitAdjacent = true, slotIndex = slotIndex)) {
                 is AppLaunchOutcome.LaunchedFreeform -> _toastMessages.tryEmit("${appInfo.label} dibuka dalam mode berdampingan.")
                 is AppLaunchOutcome.LaunchedStandard -> _toastMessages.tryEmit("${appInfo.label} dibuka berdampingan.")
                 is AppLaunchOutcome.Failed -> _toastMessages.tryEmit(outcome.reason)
@@ -196,7 +209,7 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (!_permissions.value.canDrawOverlays) {
             _toastMessages.tryEmit("Aktifkan izin overlay agar ${appInfo.label} dapat dibuka di jendela mengambang.")
-            appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName)
+            appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName, slotIndex = slotIndex, forceFreeformMode = forceFreeform)
             return
         }
 
@@ -204,13 +217,17 @@ class GlassMainViewModel(application: Application) : AndroidViewModel(applicatio
             FloatingOverlayService.startOrb(app)
         }
 
-        if (appsRepo.supportsFreeformWindows()) {
-            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName)) {
+        if (appsRepo.supportsFreeformWindows() || forceFreeform) {
+            when (val outcome = appsRepo.launchAppInFreeformOrAdjacent(appInfo.packageName, slotIndex = slotIndex, forceFreeformMode = forceFreeform)) {
                 is AppLaunchOutcome.LaunchedFreeform -> {
                     _toastMessages.tryEmit("${appInfo.label} dibuka dalam jendela Freeform OS.")
                 }
                 is AppLaunchOutcome.LaunchedStandard -> {
-                    FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)
+                    if (appInfo.suggestedWebUrl != null) {
+                        FloatingOverlayService.openWebCompanion(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)
+                    } else {
+                        FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, null)
+                    }
                 }
                 is AppLaunchOutcome.Failed -> {
                     FloatingOverlayService.openAppPortal(app, appInfo.label, appInfo.packageName, appInfo.suggestedWebUrl)

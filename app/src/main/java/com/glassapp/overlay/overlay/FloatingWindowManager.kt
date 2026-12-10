@@ -426,8 +426,8 @@ class FloatingWindowManager(
         scope.launch { _installedApps.value = appsRepo.loadInstalledApps() }
 
         val onLeft = _preferences.value.sidebarOnLeft
-        val widthPx = dpToPx(112).coerceAtMost((screenWidthPx() * 0.35f).roundToInt())
-        val heightPx = (screenHeightPx() * 0.74f).roundToInt().coerceAtLeast(dpToPx(340))
+        val widthPx = dpToPx(116).coerceAtMost((screenWidthPx() * 0.36f).roundToInt())
+        val heightPx = (screenHeightPx() * 0.84f).roundToInt().coerceAtMost(screenHeightPx() - dpToPx(24))
         val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && _preferences.value.enableWindowBlur
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -465,17 +465,30 @@ class FloatingWindowManager(
                             val host = dockMenuHost ?: return@FloatingEdgeSidebarDock
                             setWindowFocusable(host, focused)
                         },
+                        onTogglePreferFreeform = {
+                            scope.launch { prefsRepo.setPreferNativeFreeform(!prefs.preferNativeFreeform) }
+                        },
                         onLaunchMiniApp = { miniApp ->
                             hideDockMenu()
                             openMiniApp(miniApp)
                         },
                         onLaunchInstalledApp = { app ->
+                            val slotIndex = _windows.value.size
+                            val forceFreeform = _preferences.value.preferNativeFreeform
                             hideDockMenu()
                             scope.launch { prefsRepo.recordRecentPackage(app.packageName) }
-                            if (appsRepo.supportsFreeformWindows()) {
-                                val outcome = appsRepo.launchAppInFreeformOrAdjacent(app.packageName)
+                            if (appsRepo.supportsFreeformWindows() || forceFreeform) {
+                                val outcome = appsRepo.launchAppInFreeformOrAdjacent(
+                                    packageName = app.packageName,
+                                    slotIndex = slotIndex,
+                                    forceFreeformMode = forceFreeform
+                                )
                                 if (outcome !is AppLaunchOutcome.LaunchedFreeform) {
-                                    openAppPortal(app.label, app.packageName, app.suggestedWebUrl)
+                                    if (app.suggestedWebUrl != null) {
+                                        openWebCompanion(app.label, app.packageName, app.suggestedWebUrl)
+                                    } else {
+                                        openAppPortal(app.label, app.packageName, null)
+                                    }
                                 }
                             } else if (app.suggestedWebUrl != null) {
                                 openWebCompanion(app.label, app.packageName, app.suggestedWebUrl)
@@ -539,24 +552,57 @@ class FloatingWindowManager(
         }
     }
 
-    fun openMiniApp(type: MiniAppType) {
-        val existing = _windows.value.find {
-            it.kind is WindowContentKind.MiniApp && it.kind.type == type
+    private fun computeCascadedOriginPx(widthDp: Int, heightDp: Int, slotIndex: Int): Pair<Int, Int> {
+        val wPx = dpToPx(widthDp)
+        val hPx = dpToPx(heightDp)
+        val screenW = screenWidthPx().coerceAtLeast(wPx + dpToPx(24))
+        val screenH = screenHeightPx().coerceAtLeast(hPx + dpToPx(48))
+        val isLandscape = screenW > screenH
+        return if (isLandscape) {
+            val yTop = dpToPx(18) + (slotIndex % 2) * dpToPx(14)
+            val xPos = when (slotIndex % 3) {
+                0 -> dpToPx(14)
+                1 -> (screenW - wPx - dpToPx(18)).coerceAtLeast(dpToPx(14))
+                else -> ((screenW - wPx) / 2).coerceAtLeast(dpToPx(14))
+            }
+            Pair(xPos, yTop)
+        } else {
+            val step = (slotIndex % 4) * dpToPx(18)
+            val xPos = (dpToPx(18) + step).coerceAtMost((screenW - wPx - dpToPx(10)).coerceAtLeast(0))
+            val yPos = (dpToPx(76) + step * 2).coerceAtMost((screenH - hPx - dpToPx(40)).coerceAtLeast(dpToPx(24)))
+            Pair(xPos, yPos)
         }
-        if (existing != null) {
-            restoreWindow(existing.id)
-            return
+    }
+
+    fun openMiniApp(type: MiniAppType) {
+        val allowMultiple = type == MiniAppType.BROWSER &&
+            _windows.value.count { it.kind is WindowContentKind.MiniApp && it.kind.type == MiniAppType.BROWSER } < 4
+        if (!allowMultiple) {
+            val existing = _windows.value.find {
+                it.kind is WindowContentKind.MiniApp && it.kind.type == type
+            }
+            if (existing != null) {
+                restoreWindow(existing.id)
+                return
+            }
         }
 
-        val offset = (_windows.value.size % 4) * dpToPx(16)
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val screenHeightDp = (screenHeightPx() / density).roundToInt()
+        val screenWidthDp = (screenWidthPx() / density).roundToInt()
+        val isLandscape = screenWidthDp > screenHeightDp
+        val widthDp = if (isLandscape) type.defaultWidthDp.coerceAtMost((screenWidthDp * 0.44f).roundToInt().coerceAtLeast(220)) else type.defaultWidthDp
+        val heightDp = if (isLandscape) type.defaultHeightDp.coerceAtMost((screenHeightDp * 0.80f).roundToInt().coerceAtLeast(195)) else type.defaultHeightDp
+        val slot = _windows.value.size
+        val (xPx, yPx) = computeCascadedOriginPx(widthDp, heightDp, slot)
         val spec = FloatingWindowSpec(
             id = "mini_${type.name}_${UUID.randomUUID().toString().take(6)}",
             title = type.title,
             kind = WindowContentKind.MiniApp(type),
-            xPx = dpToPx(24) + offset,
-            yPx = dpToPx(104) + offset,
-            widthDp = type.defaultWidthDp,
-            heightDp = type.defaultHeightDp,
+            xPx = xPx,
+            yPx = yPx,
+            widthDp = widthDp,
+            heightDp = heightDp,
             isMinimized = false,
             zOrder = ++zCounter
         )
@@ -572,28 +618,28 @@ class FloatingWindowManager(
             return
         }
 
-        val offset = (_windows.value.size % 4) * dpToPx(14)
         val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
         val screenWidthDp = (screenWidthPx() / density).roundToInt()
         val screenHeightDp = (screenHeightPx() / density).roundToInt()
         val isLandscape = screenWidthDp > screenHeightDp
         val defaultWidthDp = if (isLandscape) {
-            (screenWidthDp * 0.68f).roundToInt().coerceIn(320, 460)
+            (screenWidthDp * 0.44f).roundToInt().coerceIn(250, 380)
         } else {
-            (screenWidthDp * 0.88f).roundToInt().coerceIn(280, 420)
+            (screenWidthDp * 0.86f).roundToInt().coerceIn(270, 410)
         }
         val defaultHeightDp = if (isLandscape) {
-            (screenHeightDp * 0.82f).roundToInt().coerceIn(240, 360)
+            (screenHeightDp * 0.80f).roundToInt().coerceIn(220, 340)
         } else {
-            (screenHeightDp * 0.72f).roundToInt().coerceIn(420, 660)
+            (screenHeightDp * 0.68f).roundToInt().coerceIn(380, 620)
         }
+        val (xPx, yPx) = computeCascadedOriginPx(defaultWidthDp, defaultHeightDp, _windows.value.size)
         val spec = FloatingWindowSpec(
             id = "web_${packageName}_${UUID.randomUUID().toString().take(6)}",
             title = appLabel,
             kind = WindowContentKind.WebCompanion(appLabel, packageName, url),
             packageName = packageName,
-            xPx = dpToPx(14) + offset,
-            yPx = dpToPx(72) + offset,
+            xPx = xPx,
+            yPx = yPx,
             widthDp = defaultWidthDp,
             heightDp = defaultHeightDp,
             isMinimized = false,
@@ -611,16 +657,26 @@ class FloatingWindowManager(
             return
         }
 
-        val offset = (_windows.value.size % 4) * dpToPx(14)
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val screenWidthDp = (screenWidthPx() / density).roundToInt()
+        val screenHeightDp = (screenHeightPx() / density).roundToInt()
+        val isLandscape = screenWidthDp > screenHeightDp
+        val widthDp = if (isLandscape) 292 else 296
+        val heightDp = if (isLandscape) {
+            (screenHeightDp * 0.80f).roundToInt().coerceIn(210, 310)
+        } else {
+            328
+        }
+        val (xPx, yPx) = computeCascadedOriginPx(widthDp, heightDp, _windows.value.size)
         val spec = FloatingWindowSpec(
             id = "portal_${packageName}_${UUID.randomUUID().toString().take(6)}",
             title = appLabel,
             kind = WindowContentKind.AppPortal(appLabel, packageName, suggestedWebUrl),
             packageName = packageName,
-            xPx = dpToPx(20) + offset,
-            yPx = dpToPx(96) + offset,
-            widthDp = 280,
-            heightDp = 286,
+            xPx = xPx,
+            yPx = yPx,
+            widthDp = widthDp,
+            heightDp = heightDp,
             isMinimized = false,
             zOrder = ++zCounter
         )
@@ -636,13 +692,14 @@ class FloatingWindowManager(
             return
         }
 
+        val (xPx, yPx) = computeCascadedOriginPx(286, 250, _windows.value.size)
         val spec = FloatingWindowSpec(
             id = "reply_${UUID.randomUUID().toString().take(6)}",
             title = "Balas ${bubble.senderName}",
             kind = WindowContentKind.QuickReply(bubble.key),
             packageName = bubble.packageName,
-            xPx = dpToPx(24),
-            yPx = dpToPx(140),
+            xPx = xPx,
+            yPx = yPx,
             widthDp = 286,
             heightDp = 250,
             isMinimized = false,
@@ -776,13 +833,22 @@ class FloatingWindowManager(
                             activeWindowCount = allWindows.size,
                             chatBubbles = chatBubbles,
                             reduceAnimations = prefs.reduceAnimations,
+                            supportsFreeformOs = appsRepo.supportsFreeformWindows(),
                             onSaveQuickNote = { note -> scope.launch { prefsRepo.saveQuickNote(note) } },
                             onRequestTextFocus = { needFocus ->
                                 val host = floatingHosts[spec.id] ?: return@FloatingMiniAppRouter
                                 setWindowFocusable(host, needFocus)
                             },
                             onLaunchNativeApp = { pkg, splitAdjacent ->
-                                appsRepo.launchAppInFreeformOrAdjacent(pkg, forceSplitAdjacent = splitAdjacent)
+                                appsRepo.launchAppInFreeformOrAdjacent(
+                                    packageName = pkg,
+                                    forceSplitAdjacent = splitAdjacent,
+                                    slotIndex = allWindows.size,
+                                    forceFreeformMode = true
+                                )
+                            },
+                            onOpenDeveloperMultiWindow = {
+                                appsRepo.openDeveloperMultiWindowSettings()
                             },
                             onCloseWindow = { closeWindow(spec.id) }
                         )
@@ -1198,6 +1264,7 @@ private fun FloatingEdgeSidebarDock(
     apps: List<InstalledAppInfo>,
     openWindowCount: Int,
     onSearchFocusChanged: (Boolean) -> Unit,
+    onTogglePreferFreeform: () -> Unit,
     onLaunchMiniApp: (MiniAppType) -> Unit,
     onLaunchInstalledApp: (InstalledAppInfo) -> Unit,
     onCloseAllWindows: () -> Unit,
@@ -1278,6 +1345,21 @@ private fun FloatingEdgeSidebarDock(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+
+                LiquidGlassCapsule(
+                    onClick = onTogglePreferFreeform,
+                    reduceAnimations = prefs.reduceAnimations,
+                    tintColor = if (prefs.preferNativeFreeform) CrystalAquaGlow else CrystalWhite,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (prefs.preferNativeFreeform) "Mode: Freeform" else "Mode: Kaca",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 10.sp,
+                        color = DeepRefractionTeal,
+                        maxLines = 1
+                    )
                 }
 
                 if (openWindowCount > 0) {
